@@ -21,9 +21,10 @@ const paths = await packager({
 })
 if (portable) {
   mkdirSync('release', { recursive: true })
+  const define = process.platform === 'win32' ? '/D' : '-D'
   execFileSync(
     'makensis',
-    ['-DAPP_DIR=' + resolve(paths[0]), '-DVERSION=' + pkg.version, 'scripts/portable.nsi'],
+    [define + 'APP_DIR=' + resolve(paths[0]), define + 'VERSION=' + pkg.version, 'scripts/portable.nsi'],
     { stdio: 'inherit' },
   )
 } else {

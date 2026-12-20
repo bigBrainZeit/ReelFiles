@@ -103,6 +103,14 @@ For development, install Node.js 24.13 or later with npm and run `npm ci` in the
 - `npm start` builds and serves the [browser version](http://127.0.0.1:4377). Press Ctrl+C to stop it. Both launch modes bind to 127.0.0.1 and accept a `PORT` environment variable.
 - `npm run check` checks formatting, runs tests and builds the client.
 
+## Release builds
+
+Pushing a branch named `release/v1.2.3` builds version `1.2.3` in GitHub Actions. Choose a higher three-part version for each new release. Each component must be between 0 and 65535 with no leading zeroes. The workflow sets the version in the build workspace only. Pushes to `main` and tags do not start a build.
+
+Both jobs must succeed before the workflow prepares a private draft on GitHub. It uses Apple silicon and Windows x64 runners and produces **ReelFiles-macOS-arm64.zip**, **ReelFiles-Portable-x64.exe** and **SHA256SUMS.txt**. The Mac build has an ad hoc signature and no notarization. The Windows executable is unsigned. Both systems may warn on first launch.
+
+Review the draft and test both downloads before publishing it as the latest stable release. Pushing another commit to the same release branch refreshes the draft. Once the tag exists or the release is published, choose a new version.
+
 ## Integration boundaries
 
 [Stremio streams](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/api/responses/stream.md) and [Prowlarr search](https://prowlarr.com/docs/api/) are handled in `src/sources.js`. [Real-Debrid](https://api.real-debrid.com/) handles torrent state, file IDs and link generation. A different protocol can be added by validating the connection, implementing its search request and mapping results into the existing file shape. Keep private URLs on the server.
