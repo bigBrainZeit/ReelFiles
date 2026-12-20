@@ -1,0 +1,38 @@
+{
+  "name": "reelfiles",
+  "productName": "ReelFiles",
+  "main": "src/desktop.js",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.13"
+  },
+  "scripts": {
+    "build": "vite build",
+    "start": "npm run build && node src/server.js",
+    "package": "npm run build && node scripts/package.js",
+    "package:win": "npm run build && node scripts/package.js --windows-portable",
+    "test": "node --test test/*.test.js",
+    "check": "prettier --check scripts src ui test index.html && npm test && npm run build",
+    "format": "prettier --write scripts src ui test index.html"
+  },
+  "dependencies": {
+    "client-zip": "^2.6.0",
+    "ipaddr.js": "^2.5.0",
+    "magnet-uri": "^7.0.10",
+    "mediainfo.js": "^0.3.9",
+    "parse-torrent": "^11.0.24",
+    "undici": "^8.14.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "electron": "45.8.2",
+    "lucide-react": "^1.94.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.4"
+  }
+}

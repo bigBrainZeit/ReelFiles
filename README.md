@@ -1,0 +1,110 @@
+# ReelFiles
+
+ReelFiles runs on your computer. Compare releases from Stremio stream add-ons and Prowlarr, inspect embedded tracks, manage Real-Debrid transfers and send a chosen file to Stremio.
+
+## Start
+
+Double-click **ReelFiles**. The desktop app includes its own runtime and opens in a dedicated window. Opening it again brings the same session forward.
+
+On macOS, open **ReelFiles.app** from Applications or search for ReelFiles in Spotlight. The red close button and ⌘W hide the window so Stremio casts can continue. Click the Dock icon to return. Press ⌘Q to quit ReelFiles and stop the local server.
+
+On Windows x64, copy **ReelFiles-Portable-x64.exe** anywhere and double-click it. No installation, Node.js or administrator access is required. Allow a few seconds for the app to unpack into your temporary folder. Closing the window stops the server and active casts, then the launcher removes the temporary app files. If you enable **Remember connections**, the settings stay in `%USERPROFILE%\.reelfiles\settings.json` on that computer. Copying the executable alone leaves them behind.
+
+For folder builds on Windows or Linux, keep the whole packaged folder together. Closing the window quits the app.
+
+The desktop app and browser version use the same local port and saved connections. If you already started the browser version with `npm start`, press Ctrl+C in that terminal before opening the desktop app.
+
+## Connect and browse
+
+The opening movie has illustrative results. Nothing is sent to your configured indexers until you request a search. The poster and backdrop load from MetaHub. Name and episode lookups use Cinemeta, and selected titles go to enabled sources.
+
+1. In **Sources → Quick Add**, select **Indexers** and search by name or description. Use **Show all** to expand the selection. Torrentio, Comet, MediaFusion and SK/CZ Torrents are independent connections. Public Domain Movies, Magnetar and TorrentClaw also provide catalogs. Some results overlap across providers. ReelFiles keeps your Real-Debrid key separate. For a [custom Torrentio configuration](https://torrentio.strem.fun/configure) or another Stremio add-on, paste the HTTPS or `stremio://` manifest link under **Custom connection → Direct add-on**. The **AIOStreams** tab accepts your aggregator profile separately. Its upstream filters apply only to that connection.
+2. Optionally select **Prowlarr** and provide its base URL and API key. Movies and series include Prowlarr results from a text search, which can include loosely related titles. Select **All files** for a general query across enabled Prowlarr indexers. Usenet entries are browse-only.
+3. For Real-Debrid paste the [personal API token](https://real-debrid.com/apitoken) in **Sources**. Keep the token and manifest URLs private. Use trusted providers and media you have permission to access.
+4. Choose **Browse**. Search by title, IMDb ID or IMDb title URL and press Enter. Choose the title and, for series, a season and episode. Results appear as each provider responds. Duplicate releases stay separate. Use the title bar on a file to see its complete filename, metadata and available actions.
+
+## Browse catalogs
+
+1. Open **Catalogs → Add catalog**, then search for a provider and click **Add**. Choose **Browse** on its card or return to **Catalogs**. You can explore lists before connecting an indexer.
+2. Select a provider and a list. Try **Streaming Catalogs** for a platform, **Film Festivals** for an award, **Star Wars Universe** for a timeline, or **CZ Dabing & Streaming** for Czech recommendations. Where offered, **Filter list** shows the provider’s genres, years, languages or other choices. **Load more** keeps the selected filter.
+3. Pick a movie to compare files. For a series, choose the season and episode first. File searches go to enabled indexers that support the title type. A catalog listing does not establish regional availability, audio or embedded subtitles.
+
+ReelFiles accepts IMDb-linked movies and series, including supported mixed lists. For a TMDB ID it asks the same add-on for the IMDb match when you select the title. TMDB posters can load from image.tmdb.org. If the add-on cannot provide the match, try searching by name. Lists that require a text search, private history or another unsupported parameter stay hidden. To refresh lists and filters stored by an older version, reconnect the add-on with its manifest link.
+
+Filter by **Source** to isolate a connection or **Indexer** to isolate a provider reported by an add-on or Prowlarr. Public indexers normally return torrent references. Add a result to Real-Debrid and select a file before inspecting, playing, casting or downloading it.
+
+The app keeps credentials in the local process by default. **Remember connections** writes all current sources, the optional StremThru login, the Real-Debrid key and the private cast key unencrypted to `~/.reelfiles/settings.json` in your home directory. Use this only on a trusted account. Uncheck it to remove the saved copy. Active casts and search results are session-only. Results expire after four hours. Provider links can expire sooner.
+
+## Quality sorting
+
+Search results start with **Quality ↓**. Higher resolution comes first. Within a resolution, the order is Remux, BluRay, WEB-DL, WEBRip, HDTV and DVD, then unrecognized formats. Higher bitrate breaks ties. Unknown resolutions appear last. The order updates as providers respond and inspections refine the measurements. Select **Source order** to return to the original result order.
+
+## Automatic file details
+
+ReelFiles applies add-on reports and matching file lists to every result as sources respond. Results stay separate. A torrent hash can identify a cache report for the whole torrent. Sharing tracks requires the same torrent and file index, or the same filename and exact byte count when both entries lack an index. Conflicting sizes or ambiguous file lists leave the match unconfirmed. Subtitle counts above the table cover all returned rows, including filtered ones.
+
+Turn on **Auto-inspect playable files** above the table to inspect direct links one at a time, including hidden rows, late arrivals and files with reported tracks. The switch is off by default. Once confirmed, it stays on for future searches on this device until you turn it off. Inspection reads up to 16 MiB per file and can trigger provider transfers. An exact duplicate can reuse a successful inspection. A failed check leaves existing reports intact and the row available for manual retry. **Stop after this file** also turns off future automatic scans. Leaving Browse pauses the queue after the current file. A new search replaces the queue.
+
+Successful inspections are saved automatically on this computer, independently of **Remember connections**. A matching result uses the saved tracks before automatic inspection starts, even after you quit and reopen ReelFiles. File details show the saved date. Choose **Reinspect tracks** to refresh a file or **Sources → Saved file inspections → Clear saved inspections** to clear the store for future searches. The current results stay visible.
+
+The local database at `~/.reelfiles/inspections.sqlite` holds up to 10,000 measurements, their dates and hashed file identifiers. The cache uses the torrent and file index or the unindexed filename and exact byte count described above. When those are unavailable, it can use a video hash with an exact size or an exact stream link with its file and title context. Link-based matches expire after seven days and changing links may require another inspection. The database does not store raw stream URLs, credentials, video files, search responses or Real-Debrid availability. Failed inspections are never saved.
+
+Search does not add torrents, start Real-Debrid live tests, fetch Prowlarr torrent files or contact iTorrents. A magnet alone has no playable media to inspect. Use an existing playable link or open a ready file in your library.
+
+## Find embedded Slovak subtitles
+
+Select **Slovak** and leave **Include unknowns** checked. Use **Inspect unknowns** to check visible playable candidates sequentially or the scan button to inspect one. Turn off **Include unknowns** for matches only. **Exclude forced-only** filters on the forced flag when known. Select **Inspected files only** for results read directly from the media. A checkmark indicates inspection and an asterisk marks forced-only languages.
+
+ReelFiles uses MediaInfo to read up to 16 MiB per file through HTTP byte ranges. Inspection requires a direct playable link or a ready Real-Debrid file. Opening a provider URL can trigger a transfer or generate a link on that service. Unsupported range requests and unlabelled tracks can leave the language unknown. File tags can be wrong. The app does not analyze speech or subtitle text. External subtitles, audio and filename language hints do not qualify as embedded subtitles.
+
+**Sources → Show more track data from AIOStreams** provides optional lines for the [custom description formatter](https://aiostreams.org/reference/custom-formatter/). Append them on separate lines in a dedicated profile. This exposes known embedded languages, track flags, audio and the torrent hash where available. The formatter also includes the debrid service, its reported cache status, video and audio formats, bitrate and duration. If you already use the formatter, replace the previous lines with the updated set. Track information from a formatter or add-on is shown as reported until inspection. Resolution, codec, edition and size may initially be inferred from release text.
+
+**File details** uses the add-on’s filename, size, torrent file index and structured release data where present. Inspecting a playable file can reveal its exact dimensions, container, bitrate, duration, frame rate, bit depth and per-track details. **Language hints** and links to external subtitles stay separate from the embedded subtitle filters. Sort by duration or bitrate, or filter by HDR or channels when those values are available.
+
+## Check a result before adding it
+
+- **Torrent in library** means the torrent hash matches a transfer in the connected Real-Debrid account. The lookup covers all transfer pages and is reused for up to two minutes. Choose **Refresh library matches** for a fresh check. **View transfer** shows which files were selected and puts a unique matching filename first. A pack may contain more episodes than you selected.
+- **RD cache** filters source reports separately from library matches. ReelFiles recognizes explicit Real-Debrid labels such as `[RD+]` and the AIOStreams formatter above. A missing report stays unknown. [Real-Debrid’s public API](https://api.real-debrid.com/) has no general cache lookup. Search and library matching are read-only.
+- For an extra check, expand **Sources → Real-Debrid cache checks**. Use a trusted [StremThru](https://github.com/MunifTanjim/stremthru/blob/main/docs/api/torz.md) server with its Real-Debrid store already configured and enter that server’s proxy username and password. ReelFiles keeps your Real-Debrid token separate. **Auto-check via StremThru** above the results asks before enabling automatic checks for this session. Once all sources have responded, it sends unique hashes from the full search, which may include private indexer results. Disconnecting or reloading disables it. **Check via StremThru** asks first. In file details it checks one hash. Above the results, **Check all via StremThru** checks the entire search, including filtered rows. Reports can be stale. When supplied, individual track reports are matched by a unique filename within the torrent and checked against the exact byte count when available. Local inspection takes precedence.
+- **Copy magnet** creates a hash-only magnet. This omits private tracker URLs and may be insufficient for private torrents. **Copy hash** copies the hexadecimal BitTorrent info hash. If a Prowlarr result only has a download link, use **Get torrent details from Prowlarr** to resolve it. The indexer may count a grab.
+- **Show torrent contents** lists available names and sizes. Filter the list to find an episode or subtitle file. If you have only a hash, **Preview via iTorrents** asks before sending the hash to itorrents.net. Skip this for private torrents. ReelFiles checks the returned hash before showing any files. Some hashes have no public metadata.
+
+## Test one torrent on Real-Debrid
+
+In **File details**, **Live test on Real-Debrid** is separate from the read-only checks. It requires a connected account and a known torrent hash. Each run asks for confirmation. It can start a download of the entire torrent on your account and may trigger Real-Debrid rate limits. Keep ReelFiles open.
+
+ReelFiles checks the full library again and skips an existing match. It adds a hash-only magnet, checks that the returned ID is new and matches the hash, selects all files if needed, reads the transfer status and requests deletion of that temporary transfer. Only a completed transfer at 100% counts as ready. Other statuses remain unknown. Results are reused for the same hash in this window for ten minutes. A fast completion indicates immediate availability at test time.
+
+If ReelFiles cannot verify the transfer identity it leaves the transfer alone. A connection error or forced quit can leave a transfer on the account. If a warning appears, check **Library** for the indicated transfer before retrying.
+
+## Save a search or file
+
+Use **Favorite** below a title, episode or all-files query, or inside a real file’s details. Open **Favorites & history** from Browse or Library. Opening a saved search gets fresh results from your currently enabled sources. A saved result is located again by source and filename with a hash check when available. A saved Real-Debrid file reopens its transfer.
+
+Favorites and the last 50 distinct searches stay in the local app or browser profile, separately from **Remember connections**. They include search text and may include filenames, source labels, hashes and transfer identifiers. Copying the portable executable leaves this data behind. You can remove individual items, clear the history and disable future recording in **History**.
+
+## Use a file
+
+- **Add to Real-Debrid** appears when a result has a torrent hash, magnet or a supported Prowlarr torrent link. Confirm the add. If necessary, refresh after metadata arrives, select the exact files and start the transfer. Reopen a transfer in **Library** for progress or to access finished files. ReelFiles never automatically selects an entire pack. A direct URL alone cannot identify a torrent.
+- **Watch** opens the built-in player. Codec support depends on the platform and player. The player also provides a local URL for an external player such as VLC. **Download** streams the original bytes with the original filename where available. No transcoding is performed.
+- In desktop file details, **VLC** and **mpv** launch the installed player with a loopback stream. Use a standard installation or put the executable on PATH. Keep ReelFiles running.
+- Select playable files in the results or inside a ready transfer and choose **Download ZIP**. Only visible selected files are included. The archive streams one file at a time with numbered filenames to avoid duplicates. Keep the app open until the download finishes. If a link fails, retry the download.
+- **Library → transfer → Delete transfer** asks for confirmation before removing the entire transfer from the connected Real-Debrid account. This revokes its ReelFiles casts. Files previously downloaded to your computer are unaffected.
+- **Cast** adds a stream to the matching movie or episode in Stremio. From **Casts**, copy the private add-on URL into Stremio's add-on search and install it. Choose a playable file in ReelFiles and confirm the video ID. Open the same title or episode in Stremio and select **ReelFiles Cast**. For general files and older transfers, supply the matching ID manually. Only one file is active per video ID. Remove a cast to revoke it. Keep the local server running.
+
+The default cast URL works on the same computer. [Stremio requires HTTPS beyond loopback](https://github.com/Stremio/stremio-addon-sdk#readme). For a different device, use a trusted HTTPS reverse proxy that routes **only** the `/cast/` path to this local server, supports byte ranges and does not log private URLs. Set `CAST_ORIGIN` to that HTTPS origin with no path or trailing slash before startup and reinstall the resulting manifest. Never expose the main dashboard or API. Anyone with the manifest URL can access your cast files. Use **Replace private URL** to invalidate all old cast links and reinstall the add-on.
+
+## Build from source
+
+For development, install Node.js 24.13 or later with npm and run `npm ci` in the project directory.
+
+- `npm run package` builds a standalone app for the current OS and architecture under `release/`. On macOS the build uses a local ad hoc signature. To update an installed copy, quit ReelFiles and replace it with the rebuilt app.
+- `npm run package:win` builds the single-file Windows x64 app at `release/ReelFiles-Portable-x64.exe`. The build machine needs [NSIS 3](https://nsis.sourceforge.io/) with `makensis` on the PATH. You can cross-build it from macOS.
+- `npm start` builds and serves the [browser version](http://127.0.0.1:4377). Press Ctrl+C to stop it. Both launch modes bind to 127.0.0.1 and accept a `PORT` environment variable.
+- `npm run check` checks formatting, runs tests and builds the client.
+
+## Integration boundaries
+
+[Stremio streams](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/api/responses/stream.md) and [Prowlarr search](https://prowlarr.com/docs/api/) are handled in `src/sources.js`. [Real-Debrid](https://api.real-debrid.com/) handles torrent state, file IDs and link generation. A different protocol can be added by validating the connection, implementing its search request and mapping results into the existing file shape. Keep private URLs on the server.
+
+The test fixture is a two-second black Matroska video with a generated Slovak subtitle. Tests use loopback services and do not require personal credentials.

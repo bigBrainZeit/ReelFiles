@@ -1,0 +1,439 @@
+import React, { useState, useEffect } from 'react'
+import {
+  Bookmark,
+  Trash2,
+  ExternalLink,
+  Check,
+  Play,
+  Cast,
+  Download,
+  ScanLine,
+  CloudDownload,
+  ChevronRight,
+  RefreshCw,
+  FolderOpen,
+  ArrowLeft,
+  ArrowRight,
+} from 'lucide-react'
+import { Bulk, useSelection } from './Bulk.jsx'
+import { HashButtons, TorrentPreview } from './Availability.jsx'
+import { api, ErrorNote, Spin, Modal, size, lang, quality } from './common.jsx'
+
+function runtime(seconds) {
+  const n = Math.round(seconds)
+  const pad = (x) => String(x).padStart(2, '0')
+  return (n >= 3600 ? Math.floor(n / 3600) + ':' : '') + pad(Math.floor(n / 60) % 60) + ':' + pad(n % 60)
+}
+
+function MediaFacts({ row }) {
+  const facts = [
+    [
+      'Video',
+      [row.dimensions, row.bitDepth && row.bitDepth + '-bit', row.fps && row.fps + ' fps']
+        .filter(Boolean)
+        .join(' · '),
+    ],
+    [
+      'File',
+      [
+        row.container,
+        row.duration && runtime(row.duration),
+        row.bitrate &&
+          (row.bitrate / 1000000).toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' Mbps',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ],
+    ['Audio tags', [row.audioFormats, row.channels].filter(Boolean).join(' · ')],
+    ['Release group', row.group],
+    ['Torrent file index', row.fileIdx != null && String(row.fileIdx)],
+    ['Language hints', row.languageHints],
+    ['Media info', row.infoSource],
+  ].filter(([, v]) => v)
+  return (
+    facts.length > 0 && (
+      <dl className="media-facts">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  )
+}
+
+export function Details({ row, close, act, setup, connected, working, star, desktop, preview, inspecting }) {
+  const trackList = (items) =>
+    items.map((t, i) => (
+      <span className="track" key={i}>
+        {[
+          lang(t.lang),
+          t.codec,
+          t.channels && t.channels + ' ch',
+          t.sampleRate && t.sampleRate / 1000 + ' kHz',
+          t.bitrate && Math.round(t.bitrate / 1000) + ' kbps',
+          t.forced && 'Forced',
+          t.default && 'Default',
+          t.sdh && 'SDH',
+          t.commentary && 'Commentary',
+          t.title,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </span>
+    ))
+  return (
+    <Modal title="File details" close={close} locked={preview.status.testing}>
+      <h3 className="break">{row.file}</h3>
+      <p>
+        {[
+          row.source,
+          row.indexer !== row.source && row.indexer,
+          size(row.bytes),
+          row.resolution && quality(row.resolution),
+          row.codec,
+          row.format,
+          row.hdr,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+      {!row.sample && <MediaFacts row={row} />}
+      {!row.sample && star}
+      {!row.sample && (row.addable || row.hash || row.cachedRD != null) && (
+        <TorrentPreview row={row} {...preview} />
+      )}
+      {row.sample && (
+        <p className="notice">
+          This is a sample file. Connect a source to inspect, add, watch, cast or download real files.
+        </p>
+      )}
+      <h4>Embedded subtitles</h4>
+      <div className="chips">
+        {trackList(row.subs)}
+        {!row.subs.length && (row.evidence === 'inspected' ? 'None found' : 'Unknown')}
+      </div>
+      {row.externalSubs?.length > 0 && <p>External subtitles · {row.externalSubs.map(lang).join(', ')}</p>}
+      <h4>Audio</h4>
+      <div className="chips">
+        {trackList(row.audio)}
+        {!row.audio.length && (row.evidence === 'inspected' ? 'None found' : 'Unknown')}
+      </div>
+      <p>
+        {row.savedInspection
+          ? 'Saved MediaInfo inspection · ' + new Date(row.savedInspection).toLocaleString()
+          : row.evidence === 'inspected'
+            ? 'Inspected with MediaInfo.'
+            : row.evidence === 'reported'
+              ? 'Reported by the source. Inspect to check the file.'
+              : 'Track metadata is incomplete.'}
+      </p>
+      {row.detail && row.detail !== row.file && (
+        <details>
+          <summary>Source description</summary>
+          <p className="break">{row.detail}</p>
+        </details>
+      )}
+      {row.seeders != null && <p>{row.seeders} seeders</p>}
+      {!row.sample && row.playable && !row.addable && !row.fileId && (
+        <p>
+          This source supplied a direct link only. Adding to Real-Debrid separately needs a torrent hash or
+          file.
+        </p>
+      )}
+      {!row.sample && row.playable && (
+        <p>Inspection reads up to 16 MiB. Opening a link can start a provider transfer.</p>
+      )}
+      {preview.status.testing ? (
+        <p>Keep ReelFiles open while the temporary transfer is checked and removed.</p>
+      ) : working === row.id ? (
+        <Spin />
+      ) : (
+        <div className="line wrap">
+          {row.sample ? (
+            <button className="primary" onClick={setup}>
+              Connect a source
+            </button>
+          ) : (
+            <>
+              {row.playable && (
+                <>
+                  <button className="primary" onClick={() => act('watch', row)}>
+                    <Play />
+                    Watch
+                  </button>
+                  {desktop && (
+                    <>
+                      <button onClick={() => act('vlc', row)}>
+                        <ExternalLink />
+                        VLC
+                      </button>
+                      <button onClick={() => act('mpv', row)}>
+                        <ExternalLink />
+                        mpv
+                      </button>
+                    </>
+                  )}
+                  <button onClick={() => act('cast', row)}>
+                    <Cast />
+                    Cast
+                  </button>
+                  <button onClick={() => act('download', row)}>
+                    <Download />
+                    Download
+                  </button>
+                  <button disabled={!!inspecting} onClick={() => act('inspect', row)}>
+                    <ScanLine />
+                    {row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}
+                  </button>
+                </>
+              )}
+              {row.addable && !row.match && (
+                <button
+                  disabled={connected && preview.status.checking}
+                  onClick={() => (connected ? act('add', row) : setup())}
+                >
+                  <CloudDownload />
+                  {connected ? 'Add to Real-Debrid' : 'Connect Real-Debrid'}
+                </button>
+              )}
+              {!row.playable && !row.addable && (
+                <p>
+                  {row.protocol === 'usenet'
+                    ? 'Usenet results are browse-only.'
+                    : 'No direct stream or usable torrent was supplied for this file.'}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+export function Library({ connected, setup, open, revision, savedList }) {
+  const [page, setPage] = useState(1),
+    [rows, setRows] = useState([]),
+    [error, setError] = useState(''),
+    [busy, wait] = useState(false)
+  const [search, filter] = useState(''),
+    [refresh, reload] = useState(0)
+  useEffect(() => {
+    if (!connected) return
+    let cancelled = false
+    wait(true)
+    setError('')
+    api('library', { page })
+      .then((data) => {
+        if (!cancelled) setRows(data)
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e.message)
+      })
+      .finally(() => {
+        if (!cancelled) wait(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [page, connected, refresh, revision])
+  return (
+    <div className="page">
+      <div className="between">
+        <h1>Real-Debrid library</h1>
+        {connected && (
+          <button aria-label="Refresh library" onClick={() => reload(refresh + 1)}>
+            <RefreshCw />
+          </button>
+        )}
+      </div>
+      <button onClick={savedList}>
+        <Bookmark />
+        Favorites &amp; history
+      </button>
+      {!connected ? (
+        <button className="primary" onClick={setup}>
+          Connect Real-Debrid
+        </button>
+      ) : (
+        <>
+          <input placeholder="Filter this page…" value={search} onChange={(e) => filter(e.target.value)} />
+          <ErrorNote message={error} />
+          {busy ? (
+            <Spin />
+          ) : (
+            rows
+              .filter((t) => t.name.toLowerCase().includes(search.toLowerCase()))
+              .map((t) => (
+                <button key={t.id} className="entry" onClick={() => open(t.id)}>
+                  <FolderOpen />
+                  <div>
+                    <b>{t.name}</b>
+                    <small>
+                      {size(t.bytes)} · {t.status.replaceAll('_', ' ')} · {t.progress}%
+                    </small>
+                  </div>
+                  <ChevronRight />
+                </button>
+              ))
+          )}
+          {!busy && !rows.length && !error && <p>No transfers on this page.</p>}
+          <div className="between">
+            <button disabled={busy || page === 1} onClick={() => setPage(page - 1)}>
+              <ArrowLeft />
+              Previous
+            </button>
+            Page {page}
+            <button disabled={busy || rows.length < 100} onClick={() => setPage(page + 1)}>
+              Next
+              <ArrowRight />
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function Torrent({ id, target, close, detail, changed }) {
+  const [torrent, setTorrent] = useState(),
+    [checked, choose] = useState([]),
+    [error, setError] = useState(''),
+    [busy, wait] = useState(false)
+  const selection = useSelection(torrent?.files || [])
+  async function remove() {
+    if (
+      !confirm(
+        'Remove “' +
+          torrent.name +
+          '” from Real-Debrid? This deletes the entire transfer, including all selected files, and revokes its ReelFiles casts. This cannot be undone.',
+      )
+    )
+      return
+    wait(true)
+    setError('')
+    try {
+      changed(await api('delete', { id, confirm: true }))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  async function refresh(select = false) {
+    wait(true)
+    setError('')
+    try {
+      if (select) await api('select', { id, ids: checked })
+      const next = await api('torrent', { id })
+      const basename = (path) => path.split(/[\\/]/).at(-1)
+      if (target) {
+        const matches = next.files.filter((f) =>
+          target.fileId != null
+            ? f.fileId === target.fileId && f.file === target.file
+            : basename(f.file) === basename(target.file),
+        )
+        if (matches.length === 1) {
+          const file = matches[0]
+          next.match = file.id
+          next.files = [file, ...next.files.filter((f) => f !== file)]
+          if (!torrent && target.fileId != null && file.playable) detail(file)
+        }
+      }
+      setTorrent(next)
+      selection.set([])
+      if (select) changed()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  useEffect(() => {
+    refresh()
+  }, [id])
+  const selecting = torrent?.status === 'waiting_files_selection'
+  return (
+    <Modal title="Real-Debrid files" close={close}>
+      <ErrorNote message={error} />
+      {torrent && (
+        <>
+          <h3 className="break">{torrent.name}</h3>
+          <p>
+            {torrent.status.replaceAll('_', ' ')} · {torrent.progress}%
+          </p>
+          <HashButtons hash={torrent.hash} />
+          {target && (
+            <p>
+              {torrent.match
+                ? 'Matching file shown first.'
+                : 'No unique filename match. Check the files in this torrent.'}
+            </p>
+          )}
+          <Bulk selection={selection} />
+          {selecting && <p>Choose the files you want to transfer. This selection is sent to Real-Debrid.</p>}
+          {torrent.status === 'downloaded' && !torrent.files.some((f) => f.playable) && (
+            <p>The provider did not return one link per selected file. Open this transfer in Real-Debrid.</p>
+          )}
+          {torrent.files.map((row) =>
+            selecting ? (
+              <label className="entry" key={row.id}>
+                <input
+                  type="checkbox"
+                  checked={checked.includes(row.fileId)}
+                  onChange={(e) =>
+                    choose(
+                      e.target.checked ? [...checked, row.fileId] : checked.filter((i) => i !== row.fileId),
+                    )
+                  }
+                />
+                <div>
+                  {row.file}
+                  <small>
+                    {size(row.bytes)}
+                    {torrent.match === row.id && ' · Match'}
+                  </small>
+                </div>
+              </label>
+            ) : (
+              <div className="entry pack-entry" key={row.id}>
+                {selection.checkbox(row)}
+                <button disabled={!row.playable} onClick={() => detail(row)}>
+                  <div>
+                    {row.file}
+                    <small>
+                      {size(row.bytes)}
+                      {torrent.match === row.id && ' · Match'}
+                      {!row.selected ? ' · Not selected' : ''}
+                    </small>
+                  </div>
+                  {row.playable && <ChevronRight />}
+                </button>
+              </div>
+            ),
+          )}
+        </>
+      )}
+      <div className="line wrap">
+        <button onClick={() => refresh()} disabled={busy}>
+          {busy ? <Spin /> : <RefreshCw />}Refresh
+        </button>
+        {selecting && (
+          <button className="primary" disabled={!checked.length || busy} onClick={() => refresh(true)}>
+            <Check />
+            Start transfer ({checked.length})
+          </button>
+        )}
+        {torrent && (
+          <button className="danger" disabled={busy} onClick={remove}>
+            <Trash2 />
+            Delete transfer
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}

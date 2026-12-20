@@ -1,0 +1,268 @@
+import { randomUUID } from 'node:crypto'
+import { fetch } from 'undici'
+import { cacheHint, infoHash, listedFiles } from './torrents.js'
+import { withFileInfo } from './fileInfo.js'
+import { describe } from './metadata.js'
+import { bytes, endpoint, jsonRequest, Problem } from './http.js'
+import { presets } from './presets.js'
+
+const cinemeta = 'https://v3-cinemeta.strem.io'
+const imdb = /^tt[0-9]{5,12}$/
+const tmdb = /^tmdb:\d{1,12}$/
+const titleTypes = ['movie', 'series']
+const mixedTypes = ['mixed', 'anime', 'Marvel', 'StarWars']
+export const videoKey = /^(movie\/tt\d{5,12}|series\/tt\d{5,12}:\d{1,4}:\d{1,5})$/
+
+function title(m, type) {
+  return {
+    id: m.id,
+    type,
+    name: m.name || m.id,
+    year: m.releaseInfo || m.year,
+    runtime: m.runtime,
+    genres: m.genres,
+    rating: m.imdbRating,
+  }
+}
+
+export async function titles(type, query) {
+  if (!['movie', 'series'].includes(type)) throw new Problem('Select movies or series.')
+  const id = query.match(/(?:^|imdb\.com\/title\/)(tt\d{5,12})(?:[/?]|$)/)?.[1]
+  if (id) {
+    const data = await jsonRequest(cinemeta + '/meta/' + type + '/' + id + '.json').catch(() => null)
+    return [title(data?.meta || { id }, type)]
+  }
+  const data = await jsonRequest(
+    cinemeta + '/catalog/' + type + '/top/search=' + encodeURIComponent(query) + '.json',
+  )
+  return data.metas.filter((m) => imdb.test(m.id)).map((m) => title(m, type))
+}
+
+export async function episodes(id) {
+  if (!imdb.test(id)) throw new Problem('Invalid series ID.')
+  const { meta } = await jsonRequest(cinemeta + '/meta/series/' + id + '.json')
+  return (meta.videos || []).map((v) => ({
+    season: v.season,
+    episode: v.episode ?? v.number,
+    name: v.name || v.title,
+  }))
+}
+
+function catalogList(c, name) {
+  const mixed = mixedTypes.includes(c.type)
+  if ((!mixed && !titleTypes.includes(c.type)) || typeof c.id !== 'string' || !c.id) return
+  const extra = c.extra || []
+  const required = [...(c.extraRequired || []), ...extra.filter((e) => e.isRequired).map((e) => e.name)]
+  if (required.some((key) => key !== 'genre')) return
+  const options = extra.find((e) => e.name === 'genre')?.options
+  const genres = Array.isArray(options) ? [...new Set(options.filter((g) => typeof g === 'string' && g))] : []
+  if (required.length && !genres.length) return
+  return {
+    id: c.id,
+    type: mixed ? 'mixed' : c.type,
+    ...(mixed && { resourceType: c.type }),
+    name: String(c.name || name || c.id),
+    paging: Boolean(extra.some((e) => e.name === 'skip') || c.extraSupported?.includes('skip')),
+    ...(genres.length && { genres, genreRequired: !!required.length }),
+  }
+}
+
+export async function connectSource({ kind, address, key, label, preset }) {
+  const selected = presets.find((p) => p.name === preset)
+  if (preset && !selected) throw new Problem('Unknown Quick Add source.')
+  const url = endpoint(
+    String(selected?.address ?? address)
+      .trim()
+      .replace(/^stremio:\/\//, 'https://'),
+  )
+  const id = randomUUID()
+  if (!selected && kind === 'prowlarr') {
+    if (!key?.trim() || url.search)
+      throw new Problem('Enter the Prowlarr base address and API key separately.')
+    const base = url.href.replace(/\/+$/, '')
+    await jsonRequest(base + '/api/v1/system/status', { headers: { 'X-Api-Key': key.trim() } })
+    return { kind, id, label: label?.trim() || 'Prowlarr', address: base, key: key.trim(), enabled: true }
+  }
+  if (!url.pathname.endsWith('/manifest.json'))
+    throw new Problem('Paste the complete add-on URL ending in /manifest.json.')
+  const manifest = await jsonRequest(url)
+  if (manifest.behaviorHints?.configurationRequired)
+    throw new Problem('Configure this add-on first, then paste its install link.')
+  const resource = manifest.resources?.find((r) => (r.name || r) === 'stream')
+  const types = resource?.types ?? manifest.types ?? ['movie', 'series']
+  const streamTypes = resource ? titleTypes.filter((type) => types.includes(type)) : []
+  const catalogs = (manifest.catalogs || []).map((c) => catalogList(c, manifest.name)).filter(Boolean)
+  if (!streamTypes.length && !catalogs.length)
+    throw new Problem('This add-on has no movie or series streams or browsable catalogs.')
+  if (
+    selected &&
+    ((selected.group !== 'Catalogs' && !streamTypes.length) ||
+      (selected.group !== 'Indexers' && !catalogs.length))
+  )
+    throw new Problem('This provider no longer advertises the expected content.')
+  return {
+    kind: streamTypes.length ? 'addon' : 'catalog',
+    streamTypes,
+    catalogs,
+    hasMeta: manifest.resources?.some((r) => (r.name || r) === 'meta'),
+    id,
+    label: selected?.name || label?.trim() || manifest.name || url.hostname,
+    address: url.href,
+    enabled: true,
+  }
+}
+
+function resourceURL(source, path) {
+  const url = new URL(source.address)
+  url.pathname = url.pathname.replace(/manifest\.json$/, () => path + '.json')
+  return url
+}
+
+function imdbId(m) {
+  return [m?.id, m?.imdb_id, m?.imdbId].find((id) => typeof id === 'string' && imdb.test(id))
+}
+
+export async function catalogTitle(source, type, titleId) {
+  if (
+    !source?.enabled ||
+    !source.hasMeta ||
+    !source.catalogs?.length ||
+    !titleTypes.includes(type) ||
+    typeof titleId !== 'string' ||
+    !tmdb.test(titleId)
+  )
+    throw new Problem('Invalid catalog title.')
+  const { meta } = await jsonRequest(resourceURL(source, 'meta/' + type + '/' + titleId))
+  const id = imdbId(meta)
+  if (!id || meta.id !== titleId || (meta.type && meta.type !== type))
+    throw new Problem('This catalog did not supply an IMDb link for this title.')
+  return { id }
+}
+
+export async function catalog(source, index, skip = 0, genre = '') {
+  const list = source?.catalogs?.[index]
+  if (!source?.enabled || !Number.isInteger(index) || !list) throw new Problem('Choose an enabled catalog.')
+  if (!Number.isSafeInteger(skip) || skip < 0 || (skip && !list.paging))
+    throw new Problem('Invalid catalog offset.')
+  if (typeof genre !== 'string' || (genre ? !list.genres?.includes(genre) : list.genreRequired))
+    throw new Problem('Choose a filter from this catalog.')
+  const params = []
+  if (genre) params.push('genre=' + encodeURIComponent(genre))
+  if (skip) params.push('skip=' + skip)
+  const path =
+    'catalog/' +
+    (list.resourceType || list.type) +
+    '/' +
+    encodeURIComponent(list.id) +
+    (params.length ? '/' + params.join('&') : '')
+  const { metas } = await jsonRequest(resourceURL(source, path))
+  if (!Array.isArray(metas)) throw new Problem('This catalog did not return a title list.')
+  const items = []
+  for (const m of metas) {
+    const type = m?.type || list.type
+    if (!titleTypes.includes(type) || (list.type !== 'mixed' && type !== list.type)) continue
+    const id = imdbId(m)
+    if (id) items.push({ ...title(m, type), id })
+    else if (source.hasMeta && typeof m?.id === 'string' && tmdb.test(m.id)) {
+      const item = title(m, type)
+      if (/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[\w-]+\.(?:png|jpg|webp)$/.test(m.poster))
+        item.poster = m.poster
+      items.push(item)
+    }
+  }
+  return { items, nextSkip: list.paging && metas.length ? skip + metas.length : null }
+}
+
+export function magnetFor(value) {
+  const hash = String(value || '').trim()
+  if (/^([a-f0-9]{40}|[a-z2-7]{32})$/i.test(hash)) return 'magnet:?xt=urn:btih:' + hash
+  if (/^magnet:\?/i.test(hash) && /[?&]xt=urn:btih:([a-f0-9]{40}|[a-z2-7]{32})(&|$)/i.test(hash)) return hash
+}
+
+export function entry(raw, source, video) {
+  const h = raw.behaviorHints || {}
+  const url = /^https?:\/\//i.test(raw.url) ? raw.url : undefined
+  const displayedHash = String(raw.description || raw.title || '').match(
+    /^Info hash:[ \t]*([a-f0-9]{40})[ \t]*$/im,
+  )?.[1]
+  const magnet =
+    magnetFor(raw.infoHash) ||
+    magnetFor(h.infoHash) ||
+    magnetFor(raw.clientResolve?.infoHash) ||
+    magnetFor(raw.clientResolve?.magnetUri) ||
+    magnetFor(raw.magnetUrl) ||
+    magnetFor(raw.url) ||
+    magnetFor(displayedHash)
+  const origin = new URL(source.address).origin
+  const grab = [raw.magnetUrl, raw.downloadUrl].find((u) => {
+    try {
+      return source.kind === 'prowlarr' && raw.protocol !== 'usenet' && endpoint(u).origin === origin
+    } catch {
+      return false
+    }
+  })
+  const files = listedFiles(raw.files || h.files)
+  const data = {
+    ...withFileInfo(describe(raw, source.label), files, 'Add-on media info'),
+    hash: infoHash(magnet),
+    rdCached: cacheHint(raw),
+    hasFiles: !!files.length,
+    canGrab: !!grab,
+    id: randomUUID(),
+    playable: !!url,
+    addable: !!(magnet || grab),
+    video,
+    category: raw.categories?.map((c) => c.name).join(', '),
+    protocol: raw.protocol,
+  }
+  const videoHash =
+    typeof h.videoHash === 'string' && /^[a-f\d]{16}$/i.test(h.videoHash)
+      ? h.videoHash.toLowerCase()
+      : undefined
+  return { data, url, magnet, grab, files, origin, sourceId: source.id, videoHash }
+}
+
+export async function search(source, video, query) {
+  let items
+  if (source.kind === 'prowlarr') {
+    const url = new URL(source.address + '/api/v1/search')
+    url.searchParams.set('query', query)
+    url.searchParams.set('type', 'search')
+    items = await jsonRequest(url, {
+      headers: { 'X-Api-Key': source.key },
+      signal: AbortSignal.timeout(60000),
+    })
+  } else {
+    if (!videoKey.test(video)) throw new Problem('Select a movie or episode first.')
+    if (
+      source.kind === 'catalog' ||
+      (source.streamTypes && !source.streamTypes.includes(video.split('/')[0]))
+    )
+      throw new Problem('This source does not supply files for that title type.')
+    items = (await jsonRequest(resourceURL(source, 'stream/' + video))).streams
+  }
+  if (!Array.isArray(items)) throw new Problem('Unrecognized service response.')
+  return items.filter((x) => x && typeof x === 'object').map((x) => entry(x, source, video))
+}
+
+export async function getTorrent(entry, source) {
+  if (entry.magnet) return entry.magnet
+  if (!entry.grab || !source || endpoint(entry.grab).origin !== endpoint(source.address).origin)
+    throw new Problem('No torrent or magnet is available for this result.')
+  const res = await fetch(entry.grab, {
+    headers: { 'X-Api-Key': source.key },
+    signal: AbortSignal.timeout(20000),
+    redirect: 'manual',
+  })
+  if (!res.ok) {
+    await res.body?.cancel()
+    const uri = magnetFor(res.headers.get('location'))
+    if (uri) return uri
+    throw new Problem('Prowlarr did not return a torrent or magnet.')
+  }
+  const file = await bytes(res, 8 * 1024 * 1024)
+  if (file[0] === 100 && file.includes('4:info')) return file
+  const uri = magnetFor(file.toString().trim())
+  if (uri) return uri
+  throw new Problem('The result is not a torrent.')
+}

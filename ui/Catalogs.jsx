@@ -1,0 +1,198 @@
+import React, { useEffect, useEffectEvent, useState } from 'react'
+import { LibraryBig, Plus, ChevronDown, Film, Tv, SlidersHorizontal } from 'lucide-react'
+import { api, ErrorNote, Spin, Modal } from './common.jsx'
+
+const typeNames = { movie: 'Movies', series: 'Series' }
+
+export function Catalogs({ sources, choose, setup, selection, setSelection }) {
+  const catalogs = sources.filter((s) => s.enabled && s.catalogs?.length)
+  const source = catalogs.find((s) => s.id === selection.id) || catalogs[0]
+  if (!source)
+    return (
+      <div className="page empty">
+        <LibraryBig />
+        <h2>Browse catalogs</h2>
+        <p>Choose a catalog in Sources to explore movies and series here.</p>
+        <button className="primary" onClick={setup}>
+          <Plus />
+          Add catalog
+        </button>
+      </div>
+    )
+  const index = source.id === selection.id ? selection.index : 0
+  const list = source.catalogs[index]
+  const genre = (selection.id === source.id && selection.genre) || (list.genreRequired ? list.genres[0] : '')
+  return (
+    <div className="contain catalogs">
+      <div className="between">
+        <h1>Catalogs</h1>
+        <button onClick={setup}>
+          <Plus />
+          Add catalog
+        </button>
+      </div>
+      <div className="catalog-selectors">
+        <label className="sort">
+          <LibraryBig />
+          <select
+            aria-label="Catalog source"
+            value={source.id}
+            onChange={(e) => setSelection({ id: e.target.value, index: 0 })}
+          >
+            {catalogs.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
+        <label className="sort">
+          {list.type === 'movie' ? <Film /> : list.type === 'series' ? <Tv /> : <LibraryBig />}
+          <select
+            aria-label="Catalog list"
+            value={index}
+            onChange={(e) => setSelection({ id: source.id, index: Number(e.target.value) })}
+          >
+            {source.catalogs.map((c, i) => (
+              <option key={i} value={i}>
+                {c.type === 'mixed' ? c.name : c.name + ' · ' + typeNames[c.type]}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
+        {list.genres?.length > 0 && (
+          <label className="sort">
+            <SlidersHorizontal />
+            <select
+              aria-label="Catalog filter"
+              value={genre}
+              onChange={(e) => setSelection({ id: source.id, index, genre: e.target.value })}
+            >
+              {!list.genreRequired && <option value="">Filter list</option>}
+              {list.genres.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </label>
+        )}
+      </div>
+      <TitleGrid
+        key={source.id + ':' + index + ':' + genre}
+        id={source.id}
+        index={index}
+        genre={genre}
+        choose={choose}
+        mixed={list.type === 'mixed'}
+      />
+    </div>
+  )
+}
+
+function TitleGrid({ id, index, genre, choose, mixed }) {
+  const [titles, setTitles] = useState([])
+  const [skip, setSkip] = useState(0)
+  const [busy, setBusy] = useState(true)
+  const [next, setNext] = useState(null)
+  const seen = React.useRef(new Set())
+  const [error, setError] = useState('')
+  const [resolving, setResolving] = useState(null)
+  const [lookupError, setLookupError] = useState('')
+  const chooseResolved = useEffectEvent(choose)
+  useEffect(() => {
+    if (!resolving) return
+    let active = true
+    api('catalog-title', { id, titleId: resolving.id, type: resolving.type })
+      .then(({ id }) => {
+        if (active) chooseResolved({ ...resolving, id })
+      })
+      .catch((e) => {
+        if (active) setLookupError(e.message)
+      })
+      .finally(() => {
+        if (active) setResolving(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [resolving, id])
+  useEffect(() => {
+    let active = true
+    setBusy(true)
+    setError('')
+    api('catalog', { id, index, skip, genre })
+      .then(({ items, nextSkip }) => {
+        if (!active) return
+        const fresh = items.filter((item) => {
+          const key = item.type + '/' + item.id
+          if (seen.current.has(key)) return false
+          seen.current.add(key)
+          return true
+        })
+        setTitles((prev) => [...prev, ...fresh])
+        setNext(fresh.length ? nextSkip : null)
+      })
+      .catch((e) => {
+        if (active) setError(e.message)
+      })
+      .finally(() => {
+        if (active) setBusy(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [id, index, skip, genre])
+  return (
+    <>
+      <div className="titles">
+        {titles.map((title) => (
+          <button
+            className="title-card"
+            key={title.type + '/' + title.id}
+            disabled={!!resolving}
+            onClick={() => (title.id.startsWith('tmdb:') ? setResolving(title) : choose(title))}
+          >
+            <div className="catalog-poster">
+              {(title.poster || title.id.startsWith('tt')) && (
+                <img
+                  loading="lazy"
+                  src={title.poster || 'https://images.metahub.space/poster/small/' + title.id + '/img'}
+                  alt=""
+                  onError={(e) => (e.target.style.visibility = 'hidden')}
+                />
+              )}
+              {resolving === title && <Spin />}
+            </div>
+            <strong>{title.name}</strong>
+            <small>
+              {[
+                mixed && (title.type === 'movie' ? 'Movie' : 'Series'),
+                title.year,
+                title.rating && '★ ' + title.rating,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          </button>
+        ))}
+      </div>
+      <ErrorNote message={error} />
+      {busy && (
+        <div className="wait">
+          <Spin /> Loading titles…
+        </div>
+      )}
+      {!busy && !error && !titles.length && <p>This list has no supported movies or series.</p>}
+      {lookupError && (
+        <Modal title="Couldn’t open title" close={() => setLookupError('')}>
+          <ErrorNote message={lookupError} />
+        </Modal>
+      )}
+      {next !== null && !busy && !error && <button onClick={() => setSkip(next)}>Load more</button>}
+    </>
+  )
+}

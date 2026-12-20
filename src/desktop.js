@@ -1,0 +1,117 @@
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
+import { launchPlayer } from './players.js'
+import { startServer } from './server.js'
+
+const mac = process.platform === 'darwin'
+const externalSites = new Set([
+  'https://www.imdb.com',
+  'https://real-debrid.com',
+  'https://torrentio.strem.fun',
+])
+
+async function openReelFiles() {
+  const { server, url } = await startServer({ launchPlayer })
+  app.on('before-quit', (event) => {
+    if (server.testingTorrent()) {
+      event.preventDefault()
+      dialog.showMessageBox({
+        type: 'info',
+        message: 'Wait for the Real-Debrid live test to finish before quitting ReelFiles.',
+      })
+    }
+  })
+  app.on('will-quit', () => {
+    server.close()
+    server.closeAllConnections()
+  })
+
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(mac ? [{ role: 'appMenu' }] : []),
+      { role: 'fileMenu' },
+      { role: 'editMenu' },
+      {
+        label: 'View',
+        submenu: [
+          { role: 'reload' },
+          { type: 'separator' },
+          { role: 'resetZoom' },
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { type: 'separator' },
+          { role: 'togglefullscreen' },
+        ],
+      },
+      { role: 'windowMenu' },
+    ]),
+  )
+  const window = new BrowserWindow({
+    width: 1380,
+    height: 900,
+    minWidth: 480,
+    minHeight: 480,
+    show: false,
+    backgroundColor: '#0c1016',
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  })
+  const contents = window.webContents
+  contents.setWindowOpenHandler(({ url: target }) => {
+    const link = URL.parse(target)
+    if (link?.protocol === 'https:' && externalSites.has(link.origin)) {
+      shell.openExternal(target).catch(() => dialog.showErrorBox('ReelFiles', 'Could not open your browser.'))
+    }
+    return { action: 'deny' }
+  })
+  contents.on('will-navigate', (event, target) => {
+    if (URL.parse(target)?.origin !== url) event.preventDefault()
+  })
+  contents.session.setPermissionRequestHandler((_contents, permission, callback) => {
+    callback(permission === 'fullscreen' || permission === 'clipboard-sanitized-write')
+  })
+  if (!mac)
+    window.on('close', (event) => {
+      if (server.testingTorrent()) {
+        event.preventDefault()
+        dialog.showMessageBox(window, {
+          type: 'info',
+          message: 'Wait for the Real-Debrid live test to finish before closing ReelFiles.',
+        })
+      }
+    })
+  if (mac) {
+    const hide = (event) => {
+      event.preventDefault()
+      window.hide()
+    }
+    window.on('close', hide)
+    app.on('before-quit', () => {
+      if (!server.testingTorrent()) window.off('close', hide)
+    })
+  }
+  const show = () => {
+    if (window.isMinimized()) window.restore()
+    window.show()
+    window.focus()
+  }
+  app.on('second-instance', show)
+  app.on('activate', show)
+  await window.loadURL(url)
+  show()
+}
+
+if (app.requestSingleInstanceLock()) {
+  app.on('window-all-closed', () => app.quit())
+  app
+    .whenReady()
+    .then(openReelFiles)
+    .catch((error) => {
+      const detail =
+        error.code === 'EADDRINUSE'
+          ? `Local port ${error.port} is in use. Close the other ReelFiles server or app using that port and try again.`
+          : error.message
+      dialog.showErrorBox('ReelFiles could not start', detail)
+      app.quit()
+    })
+} else {
+  app.quit()
+}

@@ -1,0 +1,531 @@
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, extname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  connectSource,
+  titles,
+  episodes,
+  search,
+  getTorrent,
+  videoKey,
+  catalog,
+  catalogTitle,
+} from './sources.js'
+import { presets } from './presets.js'
+import { describe } from './metadata.js'
+import { Debrid, torrentFiles, transfer } from './debrid.js'
+import { checkCache, connectChecker, infoHash, publicPreview, readTorrent } from './torrents.js'
+import { inspectionCache } from './inspections.js'
+import { inspect, serveMedia, serveArchive } from './media.js'
+import { endpoint, Problem, reason } from './http.js'
+
+const dist = fileURLToPath(new URL('../dist/', import.meta.url))
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+}
+const key = () => randomBytes(24).toString('hex')
+const torrentId = /^[a-zA-Z0-9_-]+$/
+
+async function input(req) {
+  if (
+    req.method !== 'POST' ||
+    req.headers['x-reelfiles'] !== '1' ||
+    req.headers['content-type'] !== 'application/json'
+  )
+    throw new Problem('Use the local app.', 403)
+  let size = 0,
+    chunks = []
+  for await (const chunk of req) {
+    if ((size += chunk.length) > 64000) throw new Problem('Request too large.', 413)
+    chunks.push(chunk)
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString())
+  } catch {
+    throw new Problem('Invalid input.')
+  }
+}
+
+export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer } = {}) {
+  if (
+    castOrigin &&
+    (endpoint(castOrigin).protocol !== 'https:' || endpoint(castOrigin).origin !== castOrigin)
+  )
+    throw new Problem('CAST_ORIGIN must be an HTTPS origin without a trailing slash.')
+  let remember = !!configPath && existsSync(configPath)
+  const config = remember
+    ? JSON.parse(readFileSync(configPath, 'utf8'))
+    : { sources: [], token: '', castKey: key() }
+  const sources = config.sources
+  const inspections = inspectionCache(configPath)
+  const entries = new Map(),
+    casts = new Map(),
+    archives = new Map(),
+    transfers = new Map()
+  let library, recentGrab
+  function invalidate(id) {
+    library = null
+    if (id) transfers.delete(id)
+    else transfers.clear()
+    for (const [key, item] of entries) {
+      if (!id || item.transferId === id) {
+        if (item.sourceId === 'rd') entries.delete(key)
+        else delete item.transferId
+      }
+    }
+    for (const [video, item] of casts)
+      if (item.sourceId === 'rd' && (!id || item.transferId === id)) casts.delete(video)
+  }
+  const rd = () => new Debrid(config.token, rdBase)
+  function save() {
+    if (!configPath) return
+    if (!remember) {
+      if (existsSync(configPath)) unlinkSync(configPath)
+      return
+    }
+    mkdirSync(dirname(configPath), { recursive: true, mode: 0o700 })
+    const temp = configPath + '.' + key()
+    writeFileSync(temp, JSON.stringify(config), { mode: 0o600, flag: 'wx' })
+    renameSync(temp, configPath)
+  }
+  function keep(item) {
+    if (!item.expires) inspections.restore(item)
+    entries.set(item.data.id, item)
+    item.expires = Date.now() + 4 * 3600000
+    return item.data
+  }
+  function get(id) {
+    const item = entries.get(id)
+    if (!item || item.expires < Date.now()) throw new Problem('This result expired. Refresh the list.', 404)
+    return item
+  }
+  function forget(sourceId) {
+    for (const [id, item] of entries) if (item.sourceId === sourceId) entries.delete(id)
+    for (const [id, item] of casts) if (item.sourceId === sourceId) casts.delete(id)
+    if (recentGrab?.item.sourceId === sourceId) recentGrab = null
+  }
+  async function resolve(item) {
+    if (item.link && (!item.url || item.unlocked < Date.now() - 30 * 60000)) {
+      item.url = await rd().unlock(item.link)
+      item.unlocked = Date.now()
+    }
+    if (!item.url) throw new Problem('Select a ready file in Real-Debrid first.')
+    return item
+  }
+  function castBase() {
+    return (castOrigin || 'http://127.0.0.1:' + server.address().port) + '/cast/' + config.castKey
+  }
+  function state() {
+    return {
+      quickAdd: presets.map(({ address, ...preset }) => ({
+        ...preset,
+        sourceId: sources.find((s) => s.address === address)?.id,
+      })),
+      sources: sources.map(({ id, kind, label, enabled, streamTypes, catalogs }) => ({
+        id,
+        kind,
+        label,
+        enabled,
+        streamTypes,
+        catalogs: catalogs?.map(({ type, name, paging, genres, genreRequired }) => ({
+          type,
+          name,
+          paging,
+          genres,
+          genreRequired,
+        })),
+      })),
+      connected: !!config.token,
+      checker: !!config.checker,
+      desktop: !!launchPlayer,
+      remember,
+      manifest: castBase() + '/manifest.json',
+      casts: Array.from(casts, ([video, item]) => ({ video, file: item.data.file })),
+    }
+  }
+
+  let operation
+  async function api(route, body) {
+    const changesTransfer = ['account', 'add', 'select', 'delete', 'live-test'].includes(route)
+    if (operation === 'live-test' && ['matches', 'torrent', 'library'].includes(route))
+      throw new Problem('A live test is running. Refresh after cleanup.')
+    if (!changesTransfer) return handle(route, body)
+    if (operation) throw new Problem('Wait for the current Real-Debrid operation to finish.')
+    operation = route
+    try {
+      return await handle(route, body)
+    } finally {
+      operation = null
+    }
+  }
+  async function handle(route, body) {
+    const source = sources.find((s) => s.id === body.id)
+    const query = String(body.query || '')
+      .trim()
+      .slice(0, 300)
+    const video = body.video || ''
+    if (video && !videoKey.test(video)) throw new Problem('Use a valid movie or episode ID.')
+    switch (route) {
+      case 'state':
+        return state()
+      case 'remember': {
+        const previous = remember
+        remember = !!body.enabled
+        try {
+          save()
+        } catch {
+          remember = previous
+          throw new Problem('Could not update settings. Check write permissions for ~/.reelfiles.')
+        }
+        return state()
+      }
+      case 'source': {
+        const added = await connectSource(body)
+        if (sources.some((s) => s.address === added.address))
+          throw new Problem('That source is already connected.')
+        sources.push(added)
+        save()
+        return state()
+      }
+      case 'toggle':
+      case 'remove':
+        if (!source) throw new Problem('Source missing.')
+        if (route === 'remove') {
+          forget(source.id)
+          sources.splice(sources.indexOf(source), 1)
+        } else source.enabled = !source.enabled
+        save()
+        return state()
+      case 'checker':
+        config.checker = body.remove ? null : await connectChecker(body)
+        save()
+        return state()
+      case 'account': {
+        const token = String(body.token || '').trim()
+        if (token) await new Debrid(token, rdBase).check()
+        invalidate()
+        config.token = token
+        save()
+        return state()
+      }
+      case 'titles':
+        if (!query) throw new Problem('Enter a search term.')
+        return titles(body.type, query)
+      case 'episodes':
+        return episodes(body.id)
+      case 'catalog':
+        return catalog(source, body.index, body.skip, body.genre)
+      case 'catalog-title':
+        return catalogTitle(source, body.type, body.titleId)
+      case 'search': {
+        if (!source?.enabled || !query) throw new Problem('Choose an active source and query.')
+        const results = await search(source, video, query)
+        if (!sources.includes(source)) return []
+        for (const [id, item] of entries) if (item.expires < Date.now()) entries.delete(id)
+        return results.map(keep)
+      }
+      case 'matches': {
+        if (body.refresh || !library || library.expires < Date.now()) {
+          library = { expires: Date.now() + 120000, request: rd().matches() }
+        }
+        const current = library
+        try {
+          const result = await current.request
+          if (current !== library) throw new Problem('The library changed. Refresh the list.')
+          return result
+        } catch (e) {
+          if (library === current) library = null
+          throw e
+        }
+      }
+      case 'cache': {
+        if (!Array.isArray(body.ids) || !body.ids.length) throw new Problem('Choose results to check.')
+        const hashes = [...new Set(body.ids.map((id) => get(id).data.hash).filter(Boolean))]
+        return checkCache(config.checker, hashes)
+      }
+      case 'preview': {
+        const item = get(body.id)
+        if (!item.files?.length && body.public === true) {
+          item.files = (await publicPreview(item.data.hash)).files
+        } else if (!item.files?.length && item.grab && !item.grabbed) {
+          const file = await getTorrent(
+            { ...item, magnet: null },
+            sources.find((s) => s.id === item.sourceId),
+          )
+          if (Buffer.isBuffer(file)) {
+            const parsed = await readTorrent(file, item.data.hash)
+            item.data.hash = parsed.hash
+            item.files = parsed.files
+            recentGrab = { item, file }
+          } else {
+            const hash = infoHash(file)
+            if (!hash || (item.data.hash && item.data.hash !== hash))
+              throw new Problem('The returned magnet did not match this result.')
+            item.magnet = file
+            item.data.hash = hash
+          }
+          item.grabbed = true
+        }
+        inspections.restore(item)
+        item.data.canGrab = false
+        item.data.hasFiles = !!item.files?.length
+        return { row: item.data, files: item.files || [] }
+      }
+      case 'live-test': {
+        const item = get(body.id)
+        if (
+          !config.token ||
+          !item.data.addable ||
+          !item.data.hash ||
+          item.sourceId === 'rd' ||
+          body.confirm !== true ||
+          body.hash !== item.data.hash ||
+          body.ids !== undefined
+        )
+          throw new Problem('Confirm one search result with a known torrent hash and a connected account.')
+        library = null
+        return rd().testTorrent(item.data.hash)
+      }
+      case 'add': {
+        const item = get(body.id)
+        if (!config.token) throw new Problem('Connect Real-Debrid first.')
+        if (item.transferId) return { id: item.transferId }
+        if (item.adding) throw new Problem('Already adding this file.')
+        const account = rd()
+        item.adding = true
+        try {
+          const file =
+            recentGrab?.item === item
+              ? recentGrab.file
+              : await getTorrent(
+                  item,
+                  sources.find((s) => s.id === item.sourceId),
+                )
+          if (item.data.hash && Buffer.isBuffer(file) && recentGrab?.item !== item)
+            await readTorrent(file, item.data.hash)
+          if (account.token !== config.token) throw new Problem('Account changed. Try again.')
+          const { id } = await account.add(file)
+          if (account.token !== config.token)
+            throw new Problem('Account changed. Check the original account for this transfer.')
+          library = null
+          item.transferId = id
+          if (item.data.video) transfers.set(id, item.data.video)
+          return { id }
+        } finally {
+          item.adding = false
+        }
+      }
+      case 'delete': {
+        if (typeof body.id !== 'string' || !torrentId.test(body.id) || body.confirm !== true)
+          throw new Problem('Confirm the transfer to remove.')
+        await rd().remove(body.id)
+        invalidate(body.id)
+        return state()
+      }
+      case 'library':
+        return ((await rd().list(Math.max(1, parseInt(body.page) || 1))) || []).map(transfer)
+      case 'torrent': {
+        if (!torrentId.test(body.id)) throw new Problem('Invalid torrent ID.')
+        const info = await rd().info(body.id)
+        const files = torrentFiles(info).map(({ fileId, file, bytes, selected, link }) => {
+          const data = {
+            ...describe({ filename: file, size: bytes }, 'Real-Debrid'),
+            fileId,
+            transferId: info.id,
+            hash: infoHash(info.hash),
+            selected,
+            playable: !!link,
+            id: randomUUID(),
+            video: transfers.get(body.id) || '',
+          }
+          return keep({ data, sourceId: 'rd', transferId: info.id, link })
+        })
+        return { ...transfer(info), files }
+      }
+      case 'select':
+        if (!torrentId.test(body.id)) throw new Problem('Invalid torrent ID.')
+        await rd().select(body.id, body.ids)
+        library = null
+        return {}
+      case 'inspections':
+        return inspections.stats(body.clear === true)
+      case 'inspect': {
+        const item = get(body.id)
+        if (body.reuse === true && (item.data.evidence === 'inspected' || inspections.restore(item)))
+          return item.data
+        const saveInspection = inspections.writer(item)
+        await resolve(item)
+        const result = await inspect(item.url, item.origin)
+        saveInspection(result)
+        delete item.data.savedInspection
+        Object.assign(item.data, result, { exactBytes: result.bytes })
+        return item.data
+      }
+      case 'archive': {
+        if (
+          !Array.isArray(body.ids) ||
+          !body.ids.length ||
+          new Set(body.ids).size !== body.ids.length ||
+          !body.ids.every((id) => get(id).data.playable)
+        )
+          throw new Problem('Choose distinct, playable files.')
+        const token = key()
+        archives.set(token, body.ids)
+        setTimeout(() => archives.delete(token), 60000).unref()
+        return { url: '/archive/' + token }
+      }
+      case 'player': {
+        if (!launchPlayer || !['vlc', 'mpv'].includes(body.player))
+          throw new Problem('Choose VLC or mpv in the desktop app.')
+        const item = await resolve(get(body.id))
+        keep(item)
+        await launchPlayer(
+          body.player,
+          'http://127.0.0.1:' + server.address().port + '/media/' + item.data.id,
+        )
+        return {}
+      }
+      case 'play': {
+        const item = await resolve(get(body.id))
+        keep(item)
+        return { url: '/media/' + item.data.id }
+      }
+      case 'cast': {
+        if (!video) throw new Problem('Link this file to an IMDb title or episode.')
+        const item = await resolve(get(body.id))
+        casts.set(video, { ...item, castId: key() })
+        return state()
+      }
+      case 'uncast':
+        casts.delete(video)
+        return state()
+      case 'rotate':
+        casts.clear()
+        config.castKey = key()
+        save()
+        return state()
+      default:
+        throw new Problem('Unknown action.', 404)
+    }
+  }
+
+  const server = createServer(async (req, res) => {
+    const json = (data) => {
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify(data))
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' https://images.metahub.space https://image.tmdb.org data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    )
+    try {
+      const port = server.address().port
+      const local = ['127.0.0.1:' + port, 'localhost:' + port]
+      const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname)
+      const prefix = '/cast/' + config.castKey + '/'
+      if (path.startsWith(prefix)) {
+        if (
+          !local.includes(req.headers.host) &&
+          (!castOrigin || req.headers.host !== new URL(castOrigin).host)
+        )
+          throw new Problem('Invalid host.', 403)
+        res.setHeader('Access-Control-Allow-Origin', '*')
+        res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type')
+        res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS')
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204)
+          return res.end()
+        }
+        if (!['GET', 'HEAD'].includes(req.method)) throw new Problem('Invalid method.', 405)
+        const route = path.slice(prefix.length)
+        if (route === 'manifest.json')
+          return json({
+            id: 'local.reelfiles.cast',
+            name: 'ReelFiles Cast',
+            version: '1.0.0',
+            description: 'Files you chose in ReelFiles',
+            resources: ['stream'],
+            types: ['movie', 'series'],
+            idPrefixes: ['tt'],
+            catalogs: [],
+          })
+        if (route.startsWith('stream/') && route.endsWith('.json')) {
+          const item = casts.get(route.slice(7, -5))
+          return json({
+            streams: item
+              ? [
+                  {
+                    name: 'ReelFiles Cast',
+                    title: item.data.file,
+                    url: castBase() + '/file/' + item.castId,
+                    behaviorHints: { filename: item.data.file, notWebReady: true },
+                  },
+                ]
+              : [],
+            cacheMaxAge: 0,
+          })
+        }
+        const item = [...casts.values()].find((c) => route === 'file/' + c.castId)
+        if (!item) throw new Problem('Cast unavailable.', 404)
+        return await serveMedia(req, res, await resolve(item), false)
+      }
+      const publicPage = req.method === 'GET' && path === '/'
+      const crossSite =
+        (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) ||
+        req.headers['sec-fetch-site'] === 'cross-site'
+      if (!local.includes(req.headers.host) || (!publicPage && crossSite))
+        throw new Problem('Local access only.', 403)
+      if (path.startsWith('/api/')) return json(await api(path.slice(5), await input(req)))
+      if (!['GET', 'HEAD'].includes(req.method)) throw new Problem('Invalid method.', 405)
+      if (path.startsWith('/archive/') && req.method === 'GET') {
+        const token = path.slice(9)
+        const ids = archives.get(token)
+        if (!ids) throw new Problem('Expired download. Select the files again.', 404)
+        archives.delete(token)
+        return await serveArchive(res, ids, (id) => resolve(get(id)))
+      }
+      const media = /^\/media\/([\w-]+)(\/download)?$/.exec(path)
+      if (media) return await serveMedia(req, res, get(media[1]), !!media[2])
+      const file = path === '/' ? '/index.html' : path
+      if (!/^\/(?:index\.html|assets\/[a-zA-Z0-9._-]+)$/.test(file) || !existsSync(join(dist, file)))
+        throw new Problem('Not found.', 404)
+      res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream')
+      res.end(readFileSync(join(dist, file)))
+    } catch (error) {
+      if (res.headersSent) return res.destroy()
+      res.statusCode = error.status || 502
+      json({ error: reason(error) })
+    }
+  })
+  server.once('close', inspections.close)
+  server.testingTorrent = () => operation === 'live-test'
+  return server
+}
+
+export async function startServer({
+  port = Number(process.env.PORT || 4377),
+  configPath = join(homedir(), '.reelfiles', 'settings.json'),
+  castOrigin = process.env.CAST_ORIGIN,
+  launchPlayer,
+} = {}) {
+  const server = createApp({ configPath, castOrigin, launchPlayer })
+  server.listen(port, '127.0.0.1')
+  await once(server, 'listening')
+  return { server, url: 'http://127.0.0.1:' + server.address().port }
+}
+
+if (import.meta.main) {
+  const { url } = await startServer()
+  console.log('ReelFiles is running at ' + url)
+}
