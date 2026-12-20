@@ -19,6 +19,7 @@ import {
 import '@fontsource-variable/inter'
 import './style.css'
 import { api, example, samples, Modal, Spin, ErrorNote, CopyButton } from './common.jsx'
+import { Updates } from './Updates.jsx'
 import { useInspection } from './Inspection.jsx'
 import { useAvailability } from './Availability.jsx'
 import { useSaved, Saved, StarButton, bookmark } from './Saved.jsx'
@@ -63,6 +64,7 @@ function Header({ page, go, browse, state }) {
           <span>Real-Debrid</span>
           {state.connected ? <Check /> : <Plus />}
         </button>
+        {window.reelUpdates && <Updates />}
       </div>
     </header>
   )

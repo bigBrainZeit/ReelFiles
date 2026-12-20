@@ -1,4 +1,6 @@
-import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell } from 'electron'
+import { join } from 'node:path'
+import { createUpdater } from './updater.js'
 import { launchPlayer } from './players.js'
 import { startServer } from './server.js'
 
@@ -11,15 +13,6 @@ const externalSites = new Set([
 
 async function openReelFiles() {
   const { server, url } = await startServer({ launchPlayer })
-  app.on('before-quit', (event) => {
-    if (server.testingTorrent()) {
-      event.preventDefault()
-      dialog.showMessageBox({
-        type: 'info',
-        message: 'Wait for the Real-Debrid live test to finish before quitting ReelFiles.',
-      })
-    }
-  })
   app.on('will-quit', () => {
     server.close()
     server.closeAllConnections()
@@ -52,9 +45,43 @@ async function openReelFiles() {
     minHeight: 480,
     show: false,
     backgroundColor: '#0c1016',
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: {
+      preload: join(import.meta.dirname, 'preload.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   })
   const contents = window.webContents
+  const updater = createUpdater({
+    app,
+    window,
+    dialog,
+    safeStorage,
+    server,
+    platform: process.platform + '-' + process.arch,
+  })
+  const preventClose = (event) => {
+    if (updater.installing() || server.testingTorrent()) {
+      event.preventDefault()
+      dialog.showMessageBox({
+        type: 'info',
+        message: updater.installing()
+          ? 'Wait for the update to finish.'
+          : 'Wait for the Real-Debrid live test to finish before quitting ReelFiles.',
+      })
+    }
+  }
+  app.on('before-quit', preventClose)
+  ipcMain.handle('reelfiles:update', (event, ...args) => {
+    if (
+      event.sender !== contents ||
+      event.senderFrame !== contents.mainFrame ||
+      event.senderFrame.url !== url + '/'
+    )
+      throw new Error('Updates are available from the ReelFiles desktop window only.')
+    return updater.handle(...args)
+  })
   contents.setWindowOpenHandler(({ url: target }) => {
     const link = URL.parse(target)
     if (link?.protocol === 'https:' && externalSites.has(link.origin)) {
@@ -68,16 +95,7 @@ async function openReelFiles() {
   contents.session.setPermissionRequestHandler((_contents, permission, callback) => {
     callback(permission === 'fullscreen' || permission === 'clipboard-sanitized-write')
   })
-  if (!mac)
-    window.on('close', (event) => {
-      if (server.testingTorrent()) {
-        event.preventDefault()
-        dialog.showMessageBox(window, {
-          type: 'info',
-          message: 'Wait for the Real-Debrid live test to finish before closing ReelFiles.',
-        })
-      }
-    })
+  if (!mac) window.on('close', preventClose)
   if (mac) {
     const hide = (event) => {
       event.preventDefault()
@@ -85,7 +103,7 @@ async function openReelFiles() {
     }
     window.on('close', hide)
     app.on('before-quit', () => {
-      if (!server.testingTorrent()) window.off('close', hide)
+      if (!updater.installing() && !server.testingTorrent()) window.off('close', hide)
     })
   }
   const show = () => {

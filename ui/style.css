@@ -234,6 +234,20 @@ th button:hover,
   color: white;
   background: #2c3744;
 }
+.update-ready {
+  position: relative;
+  color: var(--accent);
+}
+.update-ready::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+}
 .top {
   border-bottom: 1px solid #222b35;
   background: #0e131a;
@@ -1169,7 +1183,7 @@ video {
     padding-right: 8px;
   }
 }
-@media (max-width: 1050px) {
+@media (max-width: 1120px) {
   nav button svg {
     display: none;
   }
@@ -1180,6 +1194,8 @@ video {
   .search kbd {
     display: none;
   }
+}
+@media (max-width: 1050px) {
   .workspace {
     display: block;
   }
@@ -1216,7 +1232,7 @@ video {
     left: auto;
   }
 }
-@media (max-width: 850px) {
+@media (max-width: 950px) {
   .nav {
     gap: 8px 14px;
     padding-block: 14px;
@@ -1232,6 +1248,8 @@ video {
   .search {
     margin-left: auto;
   }
+}
+@media (max-width: 850px) {
   .feature {
     gap: 18px;
   }

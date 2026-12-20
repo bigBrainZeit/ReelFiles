@@ -14,6 +14,18 @@ For folder builds on Windows or Linux, keep the whole packaged folder together. 
 
 The desktop app and browser version use the same local port and saved connections. If you already started the browser version with `npm start`, press Ctrl+C in that terminal before opening the desktop app.
 
+## Update the desktop app
+
+If your copy predates **App updates**, replace it once with a build that includes the updater. Keep **ReelFiles.app** or the portable Windows executable in a folder you can write to. Extract the Mac ZIP before starting ReelFiles. The updater is available on Apple silicon and portable Windows x64.
+
+Open the down arrow beside **Real-Debrid** and enter a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) limited to **bigBrainZeit/ReelFiles** with **Contents → Read-only**. The private repository requires access to the release metadata and downloads. The app sends this token only to GitHub's API. Your Real-Debrid credentials are separate.
+
+- **Check for updates** looks for a newer published stable release. The token stays in memory while an update is offered. Choose **Dismiss update** to discard a one-time offer.
+- **Remember with OS encryption and check on startup** stores the token in the desktop app's user data on this computer. A dot on the arrow means a newer build is available. **Forget token** removes the saved copy and stops startup checks.
+- **Install and restart** asks for confirmation before downloading anything. Finish playback, casts and downloads first. Unsaved connections end at restart. ReelFiles verifies GitHub's asset size and SHA-256 digest and checks the package identity and version before replacing the app. It waits for the current process or portable launcher to exit, then reopens the updated app.
+
+If an update fails, check folder permissions and free space. You can also quit and replace the app manually from [ReelFiles releases](https://github.com/bigBrainZeit/ReelFiles/releases). Your saved settings, favorites and inspections are stored separately.
+
 ## Connect and browse
 
 The opening movie has illustrative results. Nothing is sent to your configured indexers until you request a search. The poster and backdrop load from MetaHub. Name and episode lookups use Cinemeta, and selected titles go to enabled sources.

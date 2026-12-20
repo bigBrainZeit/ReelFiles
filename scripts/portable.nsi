@@ -18,6 +18,7 @@ Section
   SetOutPath "$PLUGINSDIR\ReelFiles"
   File /r "${APP_DIR}\*"
   IfErrors failed
+  System::Call 'kernel32::SetEnvironmentVariable(t "REELFILES_PORTABLE", t "$EXEPATH") i.r1'
   ExecWait '"$PLUGINSDIR\ReelFiles\ReelFiles.exe"' $0
   IfErrors failed
   SetErrorLevel $0
