@@ -37,6 +37,8 @@ export function bookmark(title, row) {
   const file = row && {
     file: row.file,
     source: row.source,
+    sourceRef: row.sourceRef,
+    fileIdx: row.fileIdx,
     hash: row.hash,
     transferId: row.transferId,
     fileId: row.fileId,
@@ -44,7 +46,16 @@ export function bookmark(title, row) {
   const key = JSON.stringify(
     row?.transferId
       ? ['rd', row.transferId, row.fileId]
-      : [type, id || name, season, episode, row?.source, row?.file, row?.hash],
+      : [
+          type,
+          id || name,
+          season,
+          episode,
+          row?.sourceRef || row?.source,
+          row?.file,
+          row?.hash,
+          ...(row ? [row.fileIdx] : []),
+        ],
   )
   return { key, search, file }
 }
@@ -145,7 +156,13 @@ export function Saved({ saved, close, reopen }) {
                 <ArrowRight />
               </button>
               <small>
-                {[item.file?.source, title && item.file ? title : t?.type].filter(Boolean).join(' · ')}
+                {[
+                  item.file?.source,
+                  item.file?.fileIdx != null && 'File index ' + item.file.fileIdx,
+                  title && item.file ? title : t?.type,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </small>
               {item.file?.hash && (
                 <CopyButton text={'magnet:?xt=urn:btih:' + item.file.hash} label="Copy magnet" />

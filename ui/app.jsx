@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  ArrowLeft,
+  ListVideo,
   Bookmark,
   Compass,
   LayoutGrid,
@@ -18,6 +20,7 @@ import {
 import '@fontsource-variable/inter'
 import './style.css'
 import { api, example, samples, Modal, Spin, ErrorNote } from './common.jsx'
+import { comparison, useNavigation } from './navigation.js'
 import { Downloads } from './Downloads.jsx'
 import { Watch } from './Watch.jsx'
 import { Updates } from './Updates.jsx'
@@ -30,11 +33,31 @@ import { Files } from './Files.jsx'
 import { Connections, CastForm } from './Connections.jsx'
 import { Details, Library, Torrent } from './Details.jsx'
 
-function Header({ page, go, browse, state }) {
+function Header({ page, go, browse, state, nav }) {
   return (
     <header className="top">
       <div className="contain nav">
-        <button className="brand" onClick={() => go('Browse')}>
+        <div className="travel">
+          <button
+            className="icon"
+            title="Back"
+            aria-label="Back"
+            disabled={!nav.back}
+            onClick={() => history.back()}
+          >
+            <ArrowLeft />
+          </button>
+          <button
+            className="icon"
+            title="Forward"
+            aria-label="Forward"
+            disabled={!nav.forward}
+            onClick={() => history.forward()}
+          >
+            <ArrowRight />
+          </button>
+        </div>
+        <button className="brand" title="Home" onClick={() => go('Home')}>
           <svg viewBox="0 0 34 34" width="36" height="36" aria-hidden="true">
             <path fill="currentColor" d="M4 5q0-4 4-2l22 12q4 2 0 4L8 31q-4 2-4-2v-8l7-4-7-4z" />
             <path fill="#0b1014" d="M12 10l13 7-13 7 6-7z" />
@@ -55,7 +78,7 @@ function Header({ page, go, browse, state }) {
             </button>
           ))}
         </nav>
-        <Search browse={browse} />
+        <Search key={nav.route.index} browse={browse} snapshot={nav.route.search} />
         <button
           className={'rd ' + (state.connected ? 'online' : '')}
           onClick={() => go('Sources')}
@@ -71,7 +94,7 @@ function Header({ page, go, browse, state }) {
   )
 }
 
-function Hero({ title, preview, setup, states, liveSearch, saved, savedList }) {
+function Hero({ changeEpisode, title, preview, setup, states, liveSearch, saved, savedList }) {
   const general = title.type === 'general'
   const split = title.name.indexOf(': ')
   return (
@@ -143,6 +166,12 @@ function Hero({ title, preview, setup, states, liveSearch, saved, savedList }) {
             )}
           </div>
           <div className="save-tools wrap">
+            {title.type === 'series' && (
+              <button onClick={changeEpisode}>
+                <ListVideo />
+                Change episode
+              </button>
+            )}
             {!preview && <StarButton saved={saved} item={bookmark(title)} />}
             <button onClick={savedList}>
               <Bookmark />
@@ -176,21 +205,14 @@ function Hero({ title, preview, setup, states, liveSearch, saved, savedList }) {
 }
 
 function App() {
-  const [catalogSelection, setCatalogSelection] = useState({})
   const [sourceGroup, setSourceGroup] = useState('All')
   const [seriesChoice, setSeriesChoice] = useState(null)
   function chooseTitle(t) {
     if (t.type === 'series') setSeriesChoice(t)
     else browse(t)
   }
-  const [state, setState] = useState(),
-    [page, setPage] = useState('Browse')
-  const [title, setTitle] = useState(example),
-    [rows, setRows] = useState([]),
-    [states, setStates] = useState({})
-  const [preview, setPreview] = useState(true),
-    [version, update] = useState(0)
-  const [selected, detail] = useState(null),
+  const [state, setState] = useState()
+  const [chosen, detail] = useState(null),
     [watch, player] = useState(),
     [cast, send] = useState(),
     [torrent, setTorrent] = useState()
@@ -203,12 +225,39 @@ function App() {
   const saved = useSaved(fail)
   const [savedOpen, showSaved] = useState(false)
   const [revision, revise] = useState(0)
+  function leave() {
+    setSeriesChoice(null)
+    showSaved(false)
+    detail(null)
+    open(null)
+    send(null)
+    player(null)
+    fail('')
+  }
+  function dismissPlayback() {
+    if (!watch) return false
+    player(null)
+    return true
+  }
+  const nav = useNavigation(leave, () => status.testing, dismissPlayback)
+  const { route, latest, push, redraw } = nav
+  const { page, view } = route
+  const { title, rows, states, preview, version } = view
+  const providerKey = JSON.stringify(
+    state?.sources.filter((s) => s.kind !== 'catalog').map((s) => [s.id, s.enabled]),
+  )
+  const serial = useRef(0)
+  const [measured, setMeasured] = useState({})
   const status = useAvailability(
     state,
     version,
     rows,
     Object.values(states).some((s) => s.loading),
   )
+  const selection = chosen || route.selected
+  const selected =
+    selection &&
+    (status.results.find((item) => item.id === selection.id) || measured[selection.id] || selection)
   const inspection = useInspection(
     status.results,
     version,
@@ -217,8 +266,93 @@ function App() {
     replace,
     fail,
   )
-  const serial = useRef(0),
-    dirty = useRef(false)
+  function go(p, group = 'All') {
+    if (p === 'Home') {
+      push({ page: 'Browse', view: comparison(), search: {} })
+      return
+    }
+    if (p === 'Sources') setSourceGroup(group)
+    if (p === page && !route.selected) {
+      window.scrollTo(0, 0)
+      return
+    }
+    push({ page: p, scroll: nav.scrollFor(p) })
+  }
+  useEffect(() => {
+    if (page === 'Browse' && !preview && state && view.providers !== providerKey) browse(title, null, true)
+  }, [page, view, providerKey])
+  function reopen({ search, file }) {
+    showSaved(false)
+    if (file?.transferId) {
+      if (!state.connected) return fail('Connect Real-Debrid under Sources to reopen this transfer.')
+      open(file.transferId, file)
+    } else browse(search, file)
+  }
+  function browse(t, favorite, refresh = false) {
+    const next = comparison(t, ++serial.current, refresh ? { ...view.preferences } : {})
+    next.providers = providerKey
+    if (!refresh) {
+      saved.record(t)
+      push({ page: 'Browse', view: next })
+    } else {
+      delete route.selected
+      route.view = next
+      redraw()
+    }
+    const providers = state.sources.filter(
+      (s) =>
+        s.enabled &&
+        (s.kind === 'prowlarr' ||
+          (t.id && s.kind === 'addon' && (!s.streamTypes || s.streamTypes.includes(t.type)))),
+    )
+    const started = latest.current
+    Promise.all(providers.map((s) => loadSource(next, s))).then(() => {
+      if (!favorite || latest.current !== started || latest.current.view !== next) return
+      const matches = next.rows.filter(
+        (r) =>
+          r.file === favorite.file &&
+          (favorite.sourceRef ? r.sourceRef === favorite.sourceRef : r.source === favorite.source) &&
+          (!favorite.hash || r.hash === favorite.hash) &&
+          (favorite.fileIdx == null || r.fileIdx === favorite.fileIdx),
+      )
+      if (
+        matches.length === 1 &&
+        !Object.values(next.states).some((s) => s.error && s.label === favorite.source)
+      )
+        detail(matches[0])
+      else
+        fail(
+          matches.length > 1
+            ? 'Several files match this favorite. Choose the exact file from the results.'
+            : 'Could not verify this saved file. Other results are shown.',
+        )
+    })
+  }
+  async function loadSource(target, source) {
+    const { id, label } = source
+    const t = target.title
+    const series = t.type === 'series'
+    const video = t.id ? t.type + '/' + t.id + (series ? ':' + t.season + ':' + t.episode : '') : ''
+    const query =
+      t.name +
+      (series ? ' S' + String(t.season).padStart(2, '0') + 'E' + String(t.episode).padStart(2, '0') : '')
+    target.states = { ...target.states, [id]: { id, label, loading: true } }
+    redraw()
+    try {
+      const files = await api('search', { id, query, video })
+      target.rows = [...target.rows, ...files]
+      target.states = { ...target.states, [id]: { id, label, count: files.length } }
+    } catch (e) {
+      target.states = { ...target.states, [id]: { id, label, error: e.message } }
+    }
+    if (latest.current.view === target) redraw()
+  }
+  function replace(data) {
+    view.rows = view.rows.map((x) => (x.id === data.id ? data : x))
+    if (data.transferId) setMeasured((prev) => ({ ...prev, [data.id]: data }))
+    detail((prev) => (prev?.id === data.id ? data : prev))
+    redraw()
+  }
   useEffect(() => {
     api('state')
       .then(setState)
@@ -234,90 +368,12 @@ function App() {
     const t = setTimeout(() => notify(null), 4500)
     return () => clearTimeout(t)
   }, [notice])
-  function go(p, group = 'All') {
-    detail(null)
-    open(null)
-    send(null)
-    player(null)
-    if (p === 'Sources') setSourceGroup(group)
-    setPage(p)
-    fail('')
-    if (p === 'Browse' && dirty.current) {
-      dirty.current = false
-      if (!preview) browse(title)
-    }
-    window.scrollTo(0, 0)
-  }
-  function reopen({ search, file }) {
-    showSaved(false)
-    if (file?.transferId) {
-      if (!state.connected) return fail('Connect Real-Debrid under Sources to reopen this transfer.')
-      open(file.transferId, file)
-    } else browse(search, file)
-  }
-  function browse(t, favorite) {
-    const number = ++serial.current
-    dirty.current = false
-    fail('')
-    saved.record(t)
-    setTitle(t)
-    setPage('Browse')
-    setRows([])
-    setPreview(false)
-    update(number)
-    window.scrollTo(0, 0)
-    const series = t.type === 'series'
-    const video = t.id ? t.type + '/' + t.id + (series ? ':' + t.season + ':' + t.episode : '') : ''
-    const query =
-      t.name +
-      (series ? ' S' + String(t.season).padStart(2, '0') + 'E' + String(t.episode).padStart(2, '0') : '')
-    const providers = state.sources.filter(
-      (s) =>
-        s.enabled &&
-        (s.kind === 'prowlarr' ||
-          (video && s.kind === 'addon' && (!s.streamTypes || s.streamTypes.includes(t.type)))),
-    )
-    setStates(Object.fromEntries(providers.map((s) => [s.id, { ...s, loading: true }])))
-    let found = false
-    Promise.all(
-      providers.map((s) =>
-        api('search', { id: s.id, query, video })
-          .then((files) => {
-            if (serial.current !== number) return
-            setRows((prev) => [...prev, ...files])
-            if (favorite && !found) {
-              const match = files.find(
-                (r) =>
-                  r.file === favorite.file &&
-                  r.source === favorite.source &&
-                  (!favorite.hash || (r.canGrab && !r.hash) || r.hash === favorite.hash),
-              )
-              if (match) {
-                found = true
-                detail(match)
-              }
-            }
-            setStates((prev) => ({ ...prev, [s.id]: { ...s, count: files.length } }))
-          })
-          .catch((e) => {
-            if (serial.current === number)
-              setStates((prev) => ({ ...prev, [s.id]: { ...s, error: e.message } }))
-          }),
-      ),
-    ).then(() => {
-      if (favorite && !found && number === serial.current)
-        fail('That saved file was not returned this time. Other results are shown.')
-    })
-  }
-  function replace(data) {
-    setRows((list) => list.map((x) => (x.id === data.id ? data : x)))
-    detail((prev) => (prev?.id === data.id ? data : prev))
-  }
   function setup() {
     go('Sources')
   }
   async function act(action, row, video) {
-    if (working != null) return
+    if (working != null)
+      return fail('Another file action is still running. Wait for it to finish and try again.')
     if (action === 'cast' && video === undefined) {
       send(row)
       return
@@ -331,8 +387,16 @@ function App() {
     fail('')
     try {
       const external = action === 'vlc' || action === 'mpv'
-      const route = external ? 'player' : action === 'watch' ? 'play' : action
-      const data = await api(route, { id: row.id, video, ...(external && { player: action }) })
+      const endpoint = external ? 'player' : action === 'watch' ? 'play' : action
+      const data = await api(endpoint, { id: row.id, video, ...(external && { player: action }) })
+      if (latest.current !== route && action !== 'inspect') {
+        if (action === 'add') {
+          revise((n) => n + 1)
+          notify('Transfer added · Open Library to select files')
+        }
+        if (action === 'cast') setState(data)
+        return
+      }
       if (external) {
         player(null)
         notify('Opened in ' + (action === 'vlc' ? 'VLC' : 'mpv') + ' · Keep ReelFiles running')
@@ -362,7 +426,7 @@ function App() {
   if (!state) return <div className="wait">{error ? <ErrorNote message={error} /> : <Spin />}</div>
   return (
     <>
-      <Header {...{ page, go, state }} browse={chooseTitle} />
+      <Header {...{ page, go, state, nav }} browse={chooseTitle} />
       <main>
         {state.settingsWarning && (
           <p className="notice contain" role="alert">
@@ -373,6 +437,7 @@ function App() {
           <>
             <Hero
               {...{ title, preview, states, setup, saved }}
+              changeEpisode={() => setSeriesChoice(title)}
               savedList={() => showSaved(true)}
               liveSearch={
                 state.sources.some((s) => s.enabled && s.kind !== 'catalog') ? () => browse(title) : null
@@ -381,12 +446,14 @@ function App() {
             <div className="contain">
               <Files
                 key={version}
+                preferences={view.preferences}
+                retry={(s) => loadSource(view, s)}
                 rows={preview ? samples : status.results}
                 status={status}
                 general={title.type === 'general'}
-                reload={() => browse(title)}
+                reload={() => browse(title, null, true)}
                 actions={{
-                  detail: (row) => detail(rows.find((item) => item.id === row.id) || row),
+                  detail: (row) => push({ selected: row, scroll: window.scrollY }),
                   act,
                   inspection,
                   working,
@@ -402,8 +469,11 @@ function App() {
             sources={state.sources}
             choose={chooseTitle}
             setup={() => go('Sources', 'Catalogs')}
-            selection={catalogSelection}
-            setSelection={setCatalogSelection}
+            selection={route.catalog}
+            setSelection={(catalog) => {
+              route.catalog = catalog
+              redraw()
+            }}
           />
         )}
         {page === 'Library' && (
@@ -420,13 +490,10 @@ function App() {
             key={page}
             state={state}
             initialGroup={sourceGroup}
-            openCatalog={(id) => {
-              setCatalogSelection({ id, index: 0 })
-              go('Catalogs')
-            }}
+            openCatalog={(id) => push({ page: 'Catalogs', catalog: { id, index: 0 } })}
             casts={page === 'Casts'}
             setState={(data) => {
-              if (JSON.stringify(data.sources) !== JSON.stringify(state.sources)) dirty.current = true
+              if (!data.connected) setMeasured({})
               setState(data)
             }}
             back={() => go('Browse')}
@@ -463,10 +530,10 @@ function App() {
         />
       )}
 
-      {selected && (
+      {selected && (chosen || !torrent) && (
         <Details
           key={selected.id}
-          row={status.results.find((item) => item.id === selected.id) || selected}
+          row={selected}
           star={<StarButton saved={saved} item={bookmark(title, selected)} />}
           desktop={state.desktop}
           inspecting={inspection.active}
@@ -478,7 +545,7 @@ function App() {
               open(id, selected)
             },
           }}
-          close={() => detail(null)}
+          close={() => (chosen ? detail(null) : history.back())}
           connected={state.connected}
           {...{ act, working, setup }}
         />

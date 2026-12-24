@@ -48,8 +48,9 @@ function Select({ label, options, value, change, format = (x) => x }) {
 }
 
 function Filters({ rows, f, set }) {
-  const values = (key) => variants(rows.map((r) => r[key])).sort()
-  const codes = (key) => variants(['sk', 'cs', 'en', ...rows.flatMap((row) => row[key].map((t) => t.lang))])
+  const values = (key) => variants([f[key], ...rows.map((r) => r[key])]).sort()
+  const codes = (key) =>
+    variants(['sk', 'cs', 'en', f[key], ...rows.flatMap((row) => row[key].map((t) => t.lang))])
   function field(key, value) {
     set({ ...f, [key]: value })
   }
@@ -100,7 +101,7 @@ function Filters({ rows, f, set }) {
       </section>
       <section>
         <h4>Resolution</h4>
-        {[...new Set(rows.map((r) => r.resolution))]
+        {[...new Set([...f.resolutions, ...rows.map((r) => r.resolution)])]
           .sort((a, b) => b - a)
           .map((res) => {
             const active = f.resolutions.includes(res)
@@ -274,7 +275,7 @@ function FileRow({ row, actions, checkbox }) {
               {row.playable && (
                 <button
                   className="icon"
-                  disabled={!!actions.inspection.active}
+                  disabled={!!actions.inspection.active || !!working}
                   title={row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}
                   aria-label={row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}
                   onClick={() => act('inspect', row)}
@@ -285,6 +286,7 @@ function FileRow({ row, actions, checkbox }) {
               {row.playable ? (
                 <button
                   className="play icon"
+                  disabled={!!working}
                   aria-label="Watch"
                   title="Watch"
                   onClick={() => act('watch', row)}
@@ -319,15 +321,29 @@ function FileRow({ row, actions, checkbox }) {
   )
 }
 
-export function Files({ rows, status, reload, states = {}, setup, actions, preview, general = false }) {
-  const [f, set] = useState(baseFilters),
-    [sort, order] = useState(defaultSort),
-    [show, toggle] = useState(false)
+export function Files({
+  preferences,
+  retry,
+  rows,
+  status,
+  reload,
+  states = {},
+  setup,
+  actions,
+  preview,
+  general = false,
+}) {
+  const [f, set] = useState(preferences.f || baseFilters),
+    [sort, order] = useState(preferences.sort || defaultSort),
+    [show, toggle] = useState(!!preferences.show)
+  React.useLayoutEffect(() => {
+    Object.assign(preferences, { f, sort, show })
+  }, [f, sort, show, preferences])
   const data = sorted(
     rows.filter((row) => matches(row, f)),
     sort,
   )
-  const selection = useSelection(data)
+  const selection = useSelection(data, preferences)
   const pending = Object.values(states).filter((s) => s.loading)
   const failed = Object.values(states).filter((s) => s.error)
   function th(key, title) {
@@ -410,7 +426,10 @@ export function Files({ rows, status, reload, states = {}, setup, actions, previ
         {failed.map((s) => (
           <div className="error" key={s.id}>
             <TriangleAlert />
-            {s.label} · {s.error}
+            {s.label} · {s.error}{' '}
+            <button className="text" onClick={() => retry(s)}>
+              Retry {s.label}
+            </button>
           </div>
         ))}
         {f.subs && f.unknown && !f.verified && (
@@ -454,7 +473,7 @@ export function Files({ rows, status, reload, states = {}, setup, actions, previ
               </h3>
               <p>
                 {rows.length
-                  ? 'Try including files with unknown tracks.'
+                  ? 'Review the active filters or reset them to show every file.'
                   : general
                     ? 'All files searches across your enabled Prowlarr indexers.'
                     : 'Add or enable sources to see more results. Upstream filters still apply.'}

@@ -2,21 +2,27 @@ import React, { useState, useRef, useEffect } from 'react'
 import { Search as SearchIcon, ChevronDown, ArrowRight, Film, Tv, Files } from 'lucide-react'
 import { api, Spin, ErrorNote, Modal } from './common.jsx'
 
-export function Search({ browse }) {
-  const [type, setType] = useState('movie'),
-    [text, setText] = useState(''),
-    [opened, open] = useState(false)
-  const [results, setResults] = useState(null)
+export function Search({ browse, snapshot = {}, cast = false }) {
+  const [type, setType] = useState(snapshot.type || 'movie'),
+    [text, setText] = useState(snapshot.text || ''),
+    [opened, open] = useState(!!snapshot.opened)
+  const [results, setResults] = useState(snapshot.results || null)
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const field = useRef(),
     box = useRef(),
     serial = useRef(0)
+  React.useLayoutEffect(() => {
+    Object.assign(snapshot, { text, type, results, opened })
+    const list = box.current.querySelector('.results')
+    if (list) list.scrollTop = snapshot.scroll || 0
+  }, [text, type, results, opened])
   useEffect(() => {
     function key(e) {
-      if (e.key === 'Escape') open(false)
+      if (e.key === 'Escape' && (cast || !document.querySelector('dialog[open]'))) open(false)
       if (
         e.key === '/' &&
+        !cast &&
         !document.querySelector('dialog[open]') &&
         !['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)
       ) {
@@ -25,7 +31,7 @@ export function Search({ browse }) {
       }
     }
     function click(e) {
-      if (!box.current.contains(e.target)) open(false)
+      if (!box.current.contains(e.target) && !e.target.closest('dialog')) open(false)
     }
     document.addEventListener('keydown', key)
     document.addEventListener('pointerdown', click)
@@ -35,15 +41,14 @@ export function Search({ browse }) {
     }
   }, [])
   function reset() {
+    snapshot.scroll = 0
     serial.current++
     setError('')
     setResults(null)
     setBusy(false)
   }
   function choose(title) {
-    open(false)
-    reset()
-    setText('')
+    if (cast || type === 'general') open(false)
     field.current.blur()
     browse(title)
   }
@@ -90,7 +95,7 @@ export function Search({ browse }) {
         >
           <option value="movie">Movies</option>
           <option value="series">Series</option>
-          <option value="general">All files</option>
+          {!cast && <option value="general">All files</option>}
         </select>
         <ChevronDown />
       </div>
@@ -102,7 +107,12 @@ export function Search({ browse }) {
         <kbd>/</kbd>
       )}
       {opened && (
-        <div className="results">
+        <div
+          className="results"
+          onScroll={(e) => {
+            snapshot.scroll = e.currentTarget.scrollTop
+          }}
+        >
           {busy && (
             <div className="wait">
               <Spin /> Searching…
@@ -136,10 +146,10 @@ export function Search({ browse }) {
   )
 }
 
-export function EpisodePicker({ series, choose, close }) {
+export function EpisodePicker({ series, choose, close, action = 'Find files' }) {
   const [episodes, setEpisodes] = useState(null)
-  const [season, setSeason] = useState(1),
-    [episode, setEpisode] = useState(1)
+  const [season, setSeason] = useState(series.season ?? 1),
+    [episode, setEpisode] = useState(series.episode ?? 1)
   useEffect(() => {
     let active = true
     api('episodes', { id: series.id })
@@ -194,7 +204,7 @@ export function EpisodePicker({ series, choose, close }) {
               onChange={(e) => setEpisode(+e.target.value)}
             />
           </label>
-          <button className="primary">Find files</button>
+          <button className="primary">{action}</button>
         </div>
         {offered
           .sort((a, b) => a.episode - b.episode)

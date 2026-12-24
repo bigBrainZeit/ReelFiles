@@ -57,6 +57,20 @@ async function openReelFiles() {
     },
   })
   const contents = window.webContents
+  function travel(direction) {
+    const history = contents.navigationHistory
+    if (direction === 'back' && history.canGoBack()) history.goBack()
+    if (direction === 'forward' && history.canGoForward()) history.goForward()
+  }
+  window.on('app-command', (_event, command) => {
+    if (command === 'browser-backward') travel('back')
+    if (command === 'browser-forward') travel('forward')
+  })
+  if (mac)
+    window.on('swipe', (_event, direction) => {
+      if (direction === 'left') travel('back')
+      if (direction === 'right') travel('forward')
+    })
   const updater = createUpdater({
     app,
     window,

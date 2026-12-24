@@ -63,6 +63,14 @@ The local database at `~/.reelfiles/inspections.sqlite` holds up to 10,000 measu
 
 Search does not add torrents, start Real-Debrid live tests, fetch Prowlarr torrent files or contact iTorrents. A magnet alone has no playable media to inspect. Use an existing playable link or open a ready file in your library.
 
+## Navigate and compare
+
+Use the arrows beside the logo, mouse navigation buttons, **Alt+Left / Right** or **⌘[ / ⌘]**. After selecting a movie or episode, Back returns to the title matches or the loaded catalog. Select **Change episode** to stay with the series. **Browse** returns to the current comparison and the ReelFiles logo returns home. Navigation retains up to 50 views in the current window.
+
+Returning to a comparison keeps the sort order, filters and checked files. Refresh repeats the search and retains checked files where a unique source, hash, file index and name still match. An active filter stays visible even if inspection changes the last matching file. Use **Reset filters** to see all files.
+
+**Sources → Test connection** checks an individual manifest or Prowlarr server. The timestamp is the last connection test in this session. A successful response does not guarantee every title is available. You can retry one failed source in the results, or retry a failed catalog page without losing the titles already loaded.
+
 ## Find embedded Slovak subtitles
 
 Select **Slovak** and leave **Include unknowns** checked. Use **Inspect unknowns** to check visible playable candidates sequentially or the scan button to inspect one. Turn off **Include unknowns** for matches only. **Exclude forced-only** filters on the forced flag when known. Select **Inspected files only** for results read directly from the media. A checkmark indicates inspection and an asterisk marks forced-only languages.
@@ -91,7 +99,7 @@ If ReelFiles cannot verify the transfer identity it leaves the transfer alone. A
 
 ## Save a search or file
 
-Use **Favorite** below a title, episode or all-files query, or inside a real file’s details. Open **Favorites & history** from Browse or Library. Opening a saved search gets fresh results from your currently enabled sources. A saved result is located again by source and filename with a hash check when available. A saved Real-Debrid file reopens its transfer.
+Use **Favorite** below a title, episode or all-files query, or inside a real file’s details. Open **Favorites & history** from Browse or Library. Opening a saved search gets fresh results from your currently enabled sources. A saved result is located by source, filename and, when available, torrent hash and file index. If more than one file matches, ReelFiles asks you to choose. A saved Real-Debrid file reopens its transfer.
 
 Favorites and the last 50 distinct searches stay in the local app or browser profile, separately from **Remember connections**. They include search text and may include filenames, source labels, hashes and transfer identifiers. Copying the portable executable leaves this data behind. You can remove individual items, clear the history and disable future recording in **History**.
 

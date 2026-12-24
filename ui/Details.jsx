@@ -101,6 +101,17 @@ export function Details({ row, close, act, setup, connected, working, star, desk
           .join(' · ')}
       </p>
       {!row.sample && <MediaFacts row={row} />}
+      {!row.sample && (
+        <p>
+          Source · {row.source}
+          {row.indexer && row.indexer !== row.source ? ' / ' + row.indexer : ''} ·{' '}
+          {row.evidence === 'inspected'
+            ? 'Tracks measured locally'
+            : row.evidence === 'reported'
+              ? 'Reported tracks'
+              : 'Unknown tracks'}
+        </p>
+      )}
       {!row.sample && star}
       {!row.sample && (row.addable || row.hash || row.cachedRD != null) && (
         <TorrentPreview row={row} {...preview} />
@@ -148,8 +159,10 @@ export function Details({ row, close, act, setup, connected, working, star, desk
       )}
       {preview.status.testing ? (
         <p>Keep ReelFiles open while the temporary transfer is checked and removed.</p>
-      ) : working === row.id ? (
-        <Spin />
+      ) : working ? (
+        <p>
+          <Spin /> {working === row.id ? 'Working…' : 'Another file action is in progress…'}
+        </p>
       ) : (
         <div className="line wrap">
           {row.sample ? (

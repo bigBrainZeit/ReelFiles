@@ -87,20 +87,21 @@ export function Catalogs({ sources, choose, setup, selection, setSelection }) {
         index={index}
         genre={genre}
         choose={choose}
+        page={source.id === selection.id ? selection : {}}
+        setSelection={setSelection}
         mixed={list.type === 'mixed'}
       />
     </div>
   )
 }
 
-function TitleGrid({ id, index, genre, choose, mixed }) {
-  const [titles, setTitles] = useState([])
-  const [skip, setSkip] = useState(0)
-  const [busy, setBusy] = useState(true)
-  const [next, setNext] = useState(null)
-  const seen = React.useRef(new Set())
+function TitleGrid({ id, index, genre, choose, mixed, page, setSelection }) {
+  const { titles = [], next = null } = page
+  const [skip, setSkip] = useState(page.titles ? null : 0)
+  const [busy, setBusy] = useState(skip !== null)
   const [error, setError] = useState('')
   const [resolving, setResolving] = useState(null)
+  const [attempt, retry] = useState(0)
   const [lookupError, setLookupError] = useState('')
   const chooseResolved = useEffectEvent(choose)
   useEffect(() => {
@@ -120,21 +121,25 @@ function TitleGrid({ id, index, genre, choose, mixed }) {
       active = false
     }
   }, [resolving, id])
+  const append = useEffectEvent(({ items, nextSkip }) => {
+    const key = (item) => item.type + '/' + item.id
+    const seen = new Set(titles.map(key))
+    const fresh = items.filter((item) => {
+      const value = key(item)
+      if (seen.has(value)) return false
+      seen.add(value)
+      return true
+    })
+    setSelection({ id, index, genre, titles: [...titles, ...fresh], next: fresh.length ? nextSkip : null })
+  })
   useEffect(() => {
+    if (skip === null) return
     let active = true
     setBusy(true)
     setError('')
     api('catalog', { id, index, skip, genre })
-      .then(({ items, nextSkip }) => {
-        if (!active) return
-        const fresh = items.filter((item) => {
-          const key = item.type + '/' + item.id
-          if (seen.current.has(key)) return false
-          seen.current.add(key)
-          return true
-        })
-        setTitles((prev) => [...prev, ...fresh])
-        setNext(fresh.length ? nextSkip : null)
+      .then((result) => {
+        if (active) append(result)
       })
       .catch((e) => {
         if (active) setError(e.message)
@@ -145,7 +150,7 @@ function TitleGrid({ id, index, genre, choose, mixed }) {
     return () => {
       active = false
     }
-  }, [id, index, skip, genre])
+  }, [id, index, skip, genre, attempt])
   return (
     <>
       <div className="titles">
@@ -181,6 +186,7 @@ function TitleGrid({ id, index, genre, choose, mixed }) {
         ))}
       </div>
       <ErrorNote message={error} />
+      {error && !busy && <button onClick={() => retry(attempt + 1)}>Retry catalog</button>}
       {busy && (
         <div className="wait">
           <Spin /> Loading titles…
