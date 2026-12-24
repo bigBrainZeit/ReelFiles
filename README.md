@@ -107,7 +107,11 @@ Search for one movie or episode. Under **Filters → Torrent contents**, choose 
 
 Click the **folder badge** under a result to see all listed files, including subtitles and extras. The badge shows a video count when available and the file size alongside the folder total when both are known. An ≈ marks an estimate. If the torrent is in your library, the badge opens that transfer. If a source supplied only a hash or a Prowlarr link, the folder offers a separate lookup.
 
-Choose **Add to Real-Debrid** and confirm the parent torrent. Once it is ready for selection, choose **Select videos**, **Select all files** or individual files. Review the count and size, then choose **Start transfer**. In the ready transfer, use **Select visible playable files → Download ZIP** to download the whole selection together. Download on a search result alone gets the individual stream.
+Check individual files in the folder or use **Select visible**. Filtering keeps your selection and shows how many checked files are hidden. **Clear selection** clears all checks.
+
+- **Add to Real-Debrid** confirms the torrent and requests only the checked files. ReelFiles verifies their paths, available sizes and torrent hash against the transfer. If it cannot identify every file uniquely, review the transfer and select files manually.
+- Choose **Watch** or **Cast** for one video, **Download** for one file or **Download ZIP** for several files. Matching playable links work directly. When a transfer is needed, confirm it and keep the window open. The app checks readiness for about 30 seconds. After that, use **Refresh** to continue. Closing the window stops the pending action and leaves the transfer in your library.
+- In an existing transfer, check a ready file to watch, cast or download it. If the torrent is waiting for selection, check the files and choose **Start transfer** or an action. Use **Add separately** for an omitted file in a completed transfer.
 
 ## Check a result before adding it
 

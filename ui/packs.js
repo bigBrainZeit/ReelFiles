@@ -79,6 +79,37 @@ export function withPacks(rows, selected) {
   })
 }
 
+// A provider can omit the torrent root or return only a basename. Never use list order as a file ID.
+export function resolveFolderFiles(wanted, candidates, listing) {
+  const path = (f) => f.file.replaceAll('\\', '/').replace(/^\/+/, '')
+  const byName = new Map()
+  for (const candidate of candidates) {
+    const name = path(candidate).split('/').at(-1)
+    if (!byName.has(name)) byName.set(name, [])
+    byName.get(name).push(candidate)
+  }
+  const matched = new Set()
+  for (const file of wanted) {
+    const requested = path(file)
+    const name = requested.split('/').at(-1)
+    const possible = (byName.get(name) || []).filter((item) => {
+      const actual = path(item)
+      return (
+        (actual === requested || actual.endsWith('/' + requested) || requested.endsWith('/' + actual)) &&
+        (!file.bytes || !item.bytes || file.bytes === item.bytes)
+      )
+    })
+    if (possible.length !== 1 || matched.has(possible[0])) return null
+    matched.add(possible[0])
+  }
+  const resolved = [...matched]
+  if (listing) {
+    const reverse = resolveFolderFiles(resolved, listing)
+    if (!reverse || reverse.some((file, i) => file !== wanted[i])) return null
+  }
+  return resolved
+}
+
 export function packDescription(pack) {
   const hint = { collection: 'Likely collection', season: 'Season pack', complete: 'Likely complete series' }[
     pack.kind

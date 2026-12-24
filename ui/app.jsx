@@ -239,8 +239,8 @@ function App() {
     [watch, player] = useState(),
     [cast, send] = useState(),
     [torrent, setTorrent] = useState()
-  function open(id, target) {
-    setTorrent(id ? { id, target } : null)
+  function open(id, target, request) {
+    setTorrent(id ? { id, target, request } : null)
   }
   const [working, busy] = useState(null),
     [notice, notify] = useState(),
@@ -432,7 +432,7 @@ function App() {
   function setup() {
     go('Sources')
   }
-  async function act(action, row, video, magnet) {
+  async function act(action, row, video, { magnet, request } = {}) {
     if (working != null)
       return fail('Another file action is still running. Wait for it to finish and try again.')
     if (action === 'cast' && video === undefined) {
@@ -441,6 +441,7 @@ function App() {
     }
     if (
       action === 'add' &&
+      !request &&
       !confirm(
         (row.pack
           ? 'Add the full torrent to Real-Debrid?'
@@ -482,7 +483,7 @@ function App() {
       if (action === 'add') {
         detail(null)
         revise((n) => n + 1)
-        open(data.id, magnet ? undefined : row)
+        open(data.id, magnet ? undefined : row, request)
         status.check()
       }
       if (action === 'cast') {
@@ -613,6 +614,9 @@ function App() {
           key={torrent.id}
           id={torrent.id}
           target={torrent.target}
+          request={torrent.request}
+          act={act}
+          working={working}
           measured={measured}
           additional={(id, target) => {
             revise((n) => n + 1)

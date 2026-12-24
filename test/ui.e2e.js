@@ -112,7 +112,7 @@ async function start(t, { files, provider, streams, transferFiles } = {}) {
       if (path.startsWith('/stream/'))
         return send({
           streams:
-            streams ||
+            (typeof streams === 'function' ? streams(origin) : streams) ||
             [0, 1, 2].map((fileIdx) => ({
               filename: files?.[fileIdx] || (fileIdx === 2 ? 'Unavailable.mkv' : 'Pack.1080p.mkv'),
               ...(files && { size: 9300000000 }),
@@ -180,6 +180,12 @@ async function start(t, { files, provider, streams, transferFiles } = {}) {
         return res.end()
       }
       if (path === '/unrestrict/link') {
+        if (transferFiles) {
+          let body = ''
+          for await (const part of req) body += part
+          calls.push('unlock ' + new URLSearchParams(body).get('link'))
+          return send({ download: origin + '/media' })
+        }
         const link = { download: 'https://example.invalid/video' }
         return send(streams ? [link] : link)
       }
@@ -755,6 +761,186 @@ test('multi-file and collection filters keep the parent torrent available beside
   await page.getByRole('button', { name: /Download ZIP \(2\)/ }).waitFor()
   assert.deepEqual(selections, [[2, 4]])
   assert.equal(calls.filter((path) => path.includes('selectFiles')).length, 1)
+})
+
+async function openPack(t, options = {}) {
+  const transferFiles = [
+    { id: 21, path: '/Box/Two.mkv', bytes: 200 },
+    { id: 35, path: '/Box/Subs/Two.srt', bytes: 10 },
+    { id: 6, path: '/Box/One.mkv', bytes: 100 },
+  ]
+  const files = [
+    { path: 'One.mkv', size: 100 },
+    { path: 'Two.mkv', size: 200 },
+    { path: 'Subs/Two.srt', size: 10 },
+  ]
+  const test = await start(t, {
+    transferFiles: options.transferFiles || transferFiles,
+    streams: (origin) => [
+      { filename: 'One.mkv', files, infoHash: hash, fileIdx: 0, url: origin + '/media' },
+      ...(options.both ? [{ filename: 'Two.mkv', fileIdx: 1, infoHash: hash, url: origin + '/media' }] : []),
+    ],
+  })
+  const { page, click, search } = test
+  await click('Sources')
+  await page.getByLabel('Real-Debrid API token').fill('mock')
+  await click('Connect')
+  await page.getByText('Connected', { exact: true }).waitFor()
+  await click('Browse')
+  await search()
+  await test.button('Open folder · 2 videos').first().click()
+  await page.locator('.pack-files > div').nth(2).waitFor()
+  const folder = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('heading', { name: 'Torrent folder' }) })
+  const choose = (file) => folder.getByRole('checkbox', { name: 'Select ' + file, exact: true }).check()
+  const action = (name) => folder.getByRole('button', { name, exact: true })
+  return { ...test, folder, choose, action }
+}
+
+test('folder checkboxes add only the selected files across filtering and allow a ready file download', async (t) => {
+  const { page, choose, action, calls, selections } = await openPack(t)
+  await choose('Subs/Two.srt')
+  assert.equal(await action('Watch').count(), 0)
+  await page.getByPlaceholder('Filter torrent contents…').fill('one')
+  await choose('One.mkv')
+  await page.getByText(/2 selected.*1 hidden/).waitFor()
+  page.once('dialog', (d) => d.dismiss())
+  await action('Add to Real-Debrid (2)').click()
+  assert(!calls.includes('/torrents/addMagnet'))
+  page.once('dialog', (d) => d.accept())
+  await action('Add to Real-Debrid (2)').click()
+  await page.getByLabel('Select visible playable files (2)').waitFor()
+  assert.deepEqual(
+    selections.map((x) => x.sort((a, b) => a - b)),
+    [[6, 35]],
+  )
+  assert(!calls.includes('/unrestrict/link'))
+  await page.getByLabel('Select /Box/One.mkv', { exact: true }).check()
+  const download = page.waitForRequest('**/api/download')
+  await page.getByRole('dialog').getByRole('button', { name: 'Download', exact: true }).click()
+  assert.equal((await download).postDataJSON().zip, false)
+  await page.waitForResponse('**/api/download-status')
+  assert(calls.includes('unlock 6'))
+})
+
+test('folder Watch uses the matching direct stream only for its own file and waits for RD for a sibling', async (t) => {
+  const { page, choose, action, calls, selections, folder } = await openPack(t)
+  await choose('One.mkv')
+  const first = page.waitForRequest('**/api/play')
+  await action('Watch').click()
+  const direct = (await first).postDataJSON().id
+  await page.waitForFunction(() => document.querySelector('video')?.readyState >= 1)
+  await page.keyboard.press('Escape')
+  assert(!calls.includes('/torrents/addMagnet'))
+  await folder.getByLabel('Select One.mkv').uncheck()
+  await choose('Two.mkv')
+  page.once('dialog', (d) => d.accept())
+  const second = page.waitForRequest('**/api/play')
+  await action('Watch').click()
+  assert.notEqual((await second).postDataJSON().id, direct)
+  await page.locator('video').waitFor({ state: 'attached' })
+  assert.deepEqual(selections, [[21]])
+  assert(calls.includes('unlock 21'))
+  assert.equal(calls.filter((s) => s === '/torrents/addMagnet').length, 1)
+})
+
+test('folder Cast confirms the correct film after selection and never assumes the original movie ID', async (t) => {
+  const { page, choose, action, calls, selections, click } = await openPack(t)
+  await choose('Two.mkv')
+  page.once('dialog', (d) => d.accept())
+  await action('Cast').click()
+  const dest = page.getByLabel('Stremio video ID')
+  await dest.waitFor()
+  assert.equal(await dest.inputValue(), '')
+  await dest.fill('movie/tt15239678')
+  assert(!calls.includes('/unrestrict/link'))
+  await click('Cast file')
+  await page.getByText('movie/tt15239678', { exact: true }).waitFor()
+  assert.deepEqual(selections, [[21]])
+  assert(calls.includes('unlock 21'))
+})
+
+test('folder Download and ZIP save the chosen direct media without adding a transfer', async (t) => {
+  const { page, choose, action, calls, folder } = await openPack(t, { both: true })
+  await page.setViewportSize({ width: 375, height: 720 })
+  await choose('One.mkv')
+  const single = page.waitForEvent('download')
+  await action('Download').click()
+  assert(readFileSync(await (await single).path()).equals(movie))
+  await page.getByRole('button', { name: 'Close download' }).click()
+  await choose('Two.mkv')
+  assert.equal(await action('Watch').count(), 0)
+  assert(await folder.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  const zip = page.waitForEvent('download')
+  page.once('dialog', (d) => d.accept())
+  await action('Download ZIP (2)').click()
+  const bytes = readFileSync(await (await zip).path())
+  assert(bytes.includes('One.mkv') && bytes.includes('Two.mkv') && !bytes.includes('Two.srt'))
+  assert(!calls.includes('/torrents/addMagnet'))
+})
+
+test('folder pending download checks readiness without resubmitting after a slow transfer', async (t) => {
+  const { page, choose, action, calls, selections } = await openPack(t)
+  let reads = 0
+  await page.route('**/api/torrent', async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    reads++
+    if (reads === 1) return route.fulfill({ json: { ...data, status: 'magnet_conversion', files: [] } })
+    if (reads === 3)
+      return route.fulfill({
+        json: { ...data, status: 'downloading', files: data.files.map((f) => ({ ...f, playable: false })) },
+      })
+    await route.fulfill({ response })
+  })
+  await choose('Two.mkv')
+  page.once('dialog', (d) => d.accept())
+  await action('Download').click()
+  await page.getByText(/magnet conversion/).waitFor()
+  assert.equal(selections.length, 0)
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await page.getByText(/downloading ·/i).waitFor()
+  assert(!calls.includes('/unrestrict/link'))
+  const download = await page.waitForRequest('**/api/download')
+  assert.equal(download.postDataJSON().ids.length, 1)
+  await page.waitForResponse('**/api/download-status')
+  assert.deepEqual(selections, [[21]])
+  assert(calls.includes('unlock 21'))
+  assert.equal(reads, 4)
+})
+
+test('folder actions also work on a transfer already waiting for file selection', async (t) => {
+  const { page, action, calls, selections } = await openPack(t)
+  page.once('dialog', (d) => d.accept())
+  await action('Add to Real-Debrid').click()
+  await page.getByLabel(/Two.mkv/).check()
+  const cast = page.getByRole('dialog').getByRole('button', { name: 'Cast', exact: true })
+  assert.equal(await cast.count(), 1)
+  page.once('dialog', (d) => d.dismiss())
+  await cast.click()
+  assert.deepEqual(selections, [])
+  page.once('dialog', (d) => d.accept())
+  await cast.click()
+  await page.getByLabel('Stremio video ID').waitFor()
+  assert.deepEqual(selections, [[21]])
+  assert.equal(calls.filter((s) => s === '/torrents/addMagnet').length, 1)
+})
+
+test('folder Download stops before selecting anything for ambiguous paths', async (t) => {
+  const { page, choose, action, calls, selections } = await openPack(t, {
+    transferFiles: [
+      { id: 12, path: 'A/Two.mkv', bytes: 200 },
+      { id: 18, path: 'B/Two.mkv', bytes: 200 },
+    ],
+  })
+  await choose('Two.mkv')
+  page.once('dialog', (d) => d.accept())
+  await action('Download').click()
+  await page.getByText(/Could not uniquely match/).waitFor()
+  assert.deepEqual(selections, [])
+  assert(!calls.includes('/unrestrict/link'))
+  assert.equal(await page.locator('dialog input:checked').count(), 0)
 })
 
 test('Complete isolates series runs and direct links offer confirmed host and magnet options', async (t) => {

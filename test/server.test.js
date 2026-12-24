@@ -500,6 +500,21 @@ test('Prowlarr general queries, Real-Debrid add, explicit file selection and unl
   )
 })
 
+test('folder selection validates the original transfer, hash and returned file handles before sending IDs', async (t) => {
+  assert.deepEqual(torrentFiles({ status: 'magnet_conversion' }), [])
+  const { call, calls } = await setup(t)
+  await call('account', { token: 'test-token' })
+  const { files } = await call('torrent', { id: 'RD1' })
+  const pick = { id: 'RD1', hash, entries: [files[1].id], confirm: true }
+  await call('select', { ...pick, hash: 'f'.repeat(40) }, 400)
+  await call('select', { ...pick, id: 'other' }, 400)
+  await call('select', { ...pick, confirm: false }, 400)
+  await call('select', { ...pick, entries: [files[1].id, files[1].id] }, 400)
+  assert(!calls.some((c) => c.path.includes('selectFiles')))
+  await call('select', pick)
+  assert.equal(calls.at(-1).body, 'files=24')
+})
+
 test('restrict local API, optional persistence and external cast origin', async (t) => {
   const dir = mkdtempSync(join(profileRoot, 'profile-'))
 

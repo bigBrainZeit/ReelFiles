@@ -1644,6 +1644,24 @@ details[open] summary {
   max-height: 235px;
   overflow: auto;
 }
+.folder-selection {
+  font-size: 12px;
+  color: var(--muted);
+}
+.folder-item {
+  cursor: pointer;
+}
+.folder-item:hover,
+.folder-item:has(input:checked) {
+  color: var(--accent);
+}
+.folder-item > .break {
+  flex: 1;
+  min-width: 0;
+}
+.folder-item input {
+  flex-shrink: 0;
+}
 .pack-files .between {
   border-top: 1px solid var(--line);
   padding-block: 9px;

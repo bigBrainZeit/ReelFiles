@@ -5,6 +5,7 @@ import { presets } from '../src/presets.js'
 import { enrichResults } from '../ui/results.js'
 import { baseFilters, matches } from '../ui/filter.js'
 import { matchFiles } from '../ui/matching.js'
+import { resolveFolderFiles } from '../ui/packs.js'
 
 const movie = { type: 'movie', name: 'Fellowship', year: 2001, runtimeMinutes: 178 }
 const series = { type: 'series', name: 'Show', season: 1, episode: 1, seasons: [0, 1, 2, 3] }
@@ -12,6 +13,28 @@ const source = { address: 'https://example.invalid/manifest.json', label: 'Test'
 const hash = 'a'.repeat(40)
 const row = (raw) => entry(raw, source).data
 const filter = (rows, pack, extra) => rows.filter((r) => matches(r, { ...baseFilters, pack, ...extra }))
+
+test('folder selection uses unique paths and sizes instead of indexes or ambiguous basenames', () => {
+  const first = { file: '/Show/S01/Pilot.mkv', bytes: 42 }
+  const second = { file: '/Show/S02/Pilot.mkv', bytes: 45 }
+  const sub = { file: '/Show/S02/cover.srt', bytes: 5 }
+  const rows = [second, first, sub]
+  const chosen = { file: 'S02\\Pilot.mkv', bytes: 45 }
+  assert.deepEqual(resolveFolderFiles([chosen, { file: 'cover.srt' }], rows), [second, sub])
+  for (const invalid of [
+    [{ file: 'Pilot.mkv' }],
+    [{ file: 'S03/Pilot.mkv' }],
+    [{ file: 'S01/Pilot.mkv', bytes: 46 }],
+    [chosen, { file: 'missing.mkv' }],
+    [chosen, chosen],
+  ])
+    assert.equal(resolveFolderFiles(invalid, rows), null)
+  assert.deepEqual(resolveFolderFiles([{ file: 'Pilot.mkv', bytes: 45 }], rows), [second])
+  assert.equal(resolveFolderFiles([{ file: 'Pilot.mkv', estimatedBytes: 45 }], rows), null)
+  assert.equal(resolveFolderFiles([second], [{ file: 'Pilot.mkv' }], rows), null)
+  const direct = { file: 'Pilot.mkv', bytes: 45 }
+  assert.deepEqual(resolveFolderFiles([second], [direct], rows), [direct])
+})
 
 test('collection filter uses the torrent title, keeps the selected film and separates file and pack sizes', () => {
   const file = 'Fellowship.2001.2160p.mkv'

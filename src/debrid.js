@@ -138,14 +138,24 @@ export class Debrid {
       ? this.request('/torrents/addTorrent', file)
       : this.request('/torrents/addMagnet', { magnet: file })
   }
-  async select(id, ids) {
+  async select(id, ids, expected) {
     const info = await this.info(id)
-    const available = new Set(info.files?.map((f) => f.id))
+    const available = new Map(info.files?.map((f) => [f.id, f]))
     if (
       info.status !== 'waiting_files_selection' ||
       !Array.isArray(ids) ||
       !ids.length ||
-      !ids.every((n) => available.has(n))
+      new Set(ids).size !== ids.length ||
+      !ids.every((n) => available.has(n)) ||
+      expected?.some((row) => {
+        const file = available.get(row.fileId)
+        return (
+          info.id !== id ||
+          infoHash(info.hash) !== row.hash ||
+          file.path !== row.file ||
+          (row.bytes > 0 && file.bytes !== row.bytes)
+        )
+      })
     )
       throw new Problem('Refresh and select files available in this torrent.')
     await this.request('/torrents/selectFiles/' + id, { files: ids.join(',') })
@@ -178,6 +188,7 @@ export function transfer(t) {
 }
 
 export function torrentFiles(info) {
+  if (!info.files) return []
   const selected = info.files.filter((f) => f.selected)
   const valid = info.status === 'downloaded' && selected.length === info.links?.length
   let index = 0

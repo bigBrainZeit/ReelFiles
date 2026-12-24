@@ -441,11 +441,20 @@ export function createApp({
         })
         return { ...transfer(info), files }
       }
-      case 'select':
+      case 'select': {
         if (!torrentId.test(body.id)) throw new Problem('Invalid torrent ID.')
-        await rd().select(body.id, body.ids)
+        let expected
+        if (body.entries !== undefined) {
+          if (body.confirm !== true || !Array.isArray(body.entries) || !body.hash)
+            throw new Problem('Confirm the selected folder files.')
+          expected = body.entries.map((id) => get(id).data)
+          if (expected.some((row) => row.transferId !== body.id || row.hash !== body.hash))
+            throw new Problem('The selected files belong to a different transfer.')
+        }
+        await rd().select(body.id, expected ? expected.map((f) => f.fileId) : body.ids, expected)
         library = null
         return {}
+      }
       case 'inspections':
         return inspections.stats(body.clear === true)
       case 'inspect': {

@@ -8,17 +8,18 @@ import {
   Cast,
   ScanLine,
   CloudDownload,
+  Download,
   ChevronRight,
   RefreshCw,
   FolderOpen,
   ArrowLeft,
   ArrowRight,
 } from 'lucide-react'
-import { DownloadButton } from './Downloads.jsx'
+import { DownloadButton, useDownload } from './Downloads.jsx'
 import { Bulk, useSelection } from './Bulk.jsx'
 import { HashButtons, TorrentPreview } from './Availability.jsx'
 import { isVideo } from '../src/fileInfo.js'
-import { packDescription } from './packs.js'
+import { packDescription, resolveFolderFiles } from './packs.js'
 import { api, ErrorNote, Spin, Modal, size, lang, quality } from './common.jsx'
 
 function runtime(seconds) {
@@ -238,6 +239,99 @@ function DebridOptions({ row, close, add, working }) {
   )
 }
 
+function FileActions({ files, run }) {
+  return (
+    <>
+      {files.length === 1 && isVideo(files[0].file) && (
+        <>
+          <button onClick={() => run('watch')}>
+            <Play />
+            Watch
+          </button>
+          <button onClick={() => run('cast')}>
+            <Cast />
+            Cast
+          </button>
+        </>
+      )}
+      <button onClick={() => run('download')}>
+        <Download />
+        {files.length === 1 ? 'Download' : 'Download ZIP (' + files.length + ')'}
+      </button>
+    </>
+  )
+}
+
+function confirmSelection(files, action, existing = false) {
+  const names = files
+    .slice(0, 5)
+    .map((f) => f.file)
+    .join('\n')
+  const more = files.length > 5 ? '\n… and ' + (files.length - 5) + ' more' : ''
+  const next = {
+    watch: ' Play the video when ready.',
+    cast: ' Open the cast picker when ready.',
+    download: ' Start the download when ready.',
+    add: '',
+  }[action]
+  const prompt = existing
+    ? 'Start this Real-Debrid transfer for only '
+    : 'Add this torrent to Real-Debrid and start a transfer for only '
+  return confirm(
+    prompt +
+      files.length +
+      (files.length === 1 ? ' selected file?' : ' selected files?') +
+      next +
+      '\n\n' +
+      names +
+      more,
+  )
+}
+
+function FolderActions({ row, files, listing, status, act, setup, open }) {
+  const download = useDownload()
+  const candidates = status.results.filter(
+    (r) => r.playable && (r.id === row.id || (row.hash && r.hash === row.hash)),
+  )
+  const ready = resolveFolderFiles(
+    files,
+    candidates.map((r) => ({ ...r, bytes: r.exactBytes })),
+    listing,
+  )
+  const canAdd = row.addable && row.hash && !row.match && status.connected
+  function run(action) {
+    if (action !== 'add' && ready) {
+      if (action === 'download') return download(ready, ready.length > 1)
+      const file = ready[0]
+      return act(action, file.id === row.id ? row : { ...file, video: '' })
+    }
+    if (confirmSelection(files, action))
+      act('add', row, undefined, { request: { action, files, listing, hash: row.hash } })
+  }
+  return (
+    <>
+      {!ready && canAdd && <p>These files need a Real-Debrid transfer first. You’ll be asked to confirm.</p>}
+      {canAdd && (
+        <button className="primary" disabled={status.checking} onClick={() => run('add')}>
+          <CloudDownload />
+          Add to Real-Debrid ({files.length})
+        </button>
+      )}
+      {row.match && (
+        <button onClick={() => open(row.match.id)}>
+          <FolderOpen />
+          View transfer
+        </button>
+      )}
+      {!status.connected && row.addable && <button onClick={setup}>Connect Real-Debrid</button>}
+      {!ready && (!row.addable || !row.hash) && (
+        <p>A torrent hash or matching playable link is needed. Clear the selection to see other options.</p>
+      )}
+      {(ready || (canAdd && !status.checking)) && <FileActions files={files} run={run} />}
+    </>
+  )
+}
+
 export function Details({
   row,
   close,
@@ -252,6 +346,8 @@ export function Details({
   folder,
 }) {
   const [options, showOptions] = useState(false)
+  const selection = useState({ picked: [] })
+  const [{ picked, listing }] = selection
   function add() {
     if (!connected) return setup()
     if (row.addable) return act('add', row)
@@ -266,14 +362,30 @@ export function Details({
       >
         {folder ? (
           <div className="file-info">
-            <h3 className="break">{row.pack?.name || row.folderName || row.file}</h3>
-            <TorrentPreview row={row} {...preview} folder />
+            <h3 className="break">{row.pack?.name || row.folderName || 'Folder containing ' + row.file}</h3>
+            <TorrentPreview row={row} {...preview} selection={selection} folder />
           </div>
         ) : (
-          <FileInfo row={row} star={star} preview={preview} />
+          <FileInfo row={row} star={star} preview={{ ...preview, selection }} />
         )}
         {preview?.status.testing ? (
           <p>Keep ReelFiles open while the temporary transfer is checked and removed.</p>
+        ) : picked.length ? (
+          <fieldset
+            className="line wrap file-actions"
+            disabled={!!working}
+            aria-label="Selected file actions"
+          >
+            <FolderActions
+              files={picked}
+              listing={listing}
+              row={row}
+              act={act}
+              setup={setup}
+              status={preview.status}
+              open={preview.open}
+            />
+          </fieldset>
         ) : (
           <fieldset className="line wrap file-actions" disabled={!!working} aria-label="File actions">
             {working ? (
@@ -343,7 +455,7 @@ export function Details({
           row={row}
           working={!!working}
           close={() => showOptions(false)}
-          add={(magnet) => act('add', row, undefined, magnet)}
+          add={(magnet) => act('add', row, undefined, { magnet })}
         />
       )}
     </>
@@ -489,8 +601,15 @@ export function Library({ connected, active, scroll, setup, open, revision, save
   )
 }
 
-export function Torrent({ id, target, close, detail, changed, measured, additional }) {
+export function Torrent({ id, target, request, act, working, close, detail, changed, measured, additional }) {
   const active = React.useRef(true)
+  const download = useDownload()
+  const [pending, setPending] = useState(request)
+  const [polls, setPolls] = useState(0)
+  function run(action, files) {
+    if (action === 'download') download(files, files.length > 1)
+    else act(action, files[0])
+  }
   async function addSeparate(row) {
     if (
       !confirm(
@@ -539,7 +658,7 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
       wait(false)
     }
   }
-  async function refresh(select = false) {
+  async function refresh(select = false, job = pending) {
     wait(true)
     setError('')
     try {
@@ -547,10 +666,57 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
         await api('select', { id, ids: checked })
         changed()
       }
-      const next = await api('torrent', { id, video: target?.video, hash: target?.hash })
+      const read = () => api('torrent', { id, video: target?.video, hash: target?.hash })
+      let next = await read()
       if (!active.current) return
+      if (job) {
+        const resolve = () =>
+          next.id === id &&
+          job.hash &&
+          next.hash === job.hash &&
+          resolveFolderFiles(job.files, next.files, job.listing)
+        if (next.status === 'waiting_files_selection' && !job.submitted) {
+          const matches = resolve()
+          if (!matches) {
+            setPending(null)
+            setError(
+              'Could not uniquely match all selected files. Nothing was selected. Review the transfer and select files manually.',
+            )
+          } else {
+            await api('select', { id, hash: job.hash, entries: matches.map((f) => f.id), confirm: true })
+            changed()
+            if (!active.current) return
+            setPending(job.action === 'add' ? null : { ...job, submitted: true })
+            next = await read()
+            if (!active.current) return
+          }
+        }
+        if (next.status === 'downloaded') {
+          setPending(null)
+          const files = resolve()
+          if (!files || files.some((f) => !f.selected)) {
+            setError(
+              'Could not uniquely match the selected files in the ready transfer. Review the files below.',
+            )
+          } else if (job.action !== 'add' && files.every((f) => f.playable)) {
+            run(job.action, files)
+          }
+        } else if (
+          ![
+            'magnet_conversion',
+            'waiting_files_selection',
+            'queued',
+            'downloading',
+            'compressing',
+            'uploading',
+          ].includes(next.status)
+        ) {
+          setPending(null)
+          setError('The transfer is not ready. Check its Real-Debrid status before trying again.')
+        }
+      }
       const basename = (path) => path.split(/[\\/]/).at(-1)
-      if (target) {
+      if (target && !request) {
         const matches = next.files.filter(
           (f) =>
             (!target.hash || next.hash === target.hash) &&
@@ -571,6 +737,7 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
       setTorrent(next)
       selection.set([])
     } catch (e) {
+      setPending(null)
       setError(e.message)
     } finally {
       wait(false)
@@ -583,13 +750,37 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
       active.current = false
     }
   }, [id])
-  const selecting = torrent?.status === 'waiting_files_selection'
+  useEffect(() => {
+    if (!pending || busy || !torrent || polls >= 10) return
+    const timer = setTimeout(() => {
+      setPolls((n) => n + 1)
+      refresh()
+    }, 3000)
+    return () => clearTimeout(timer)
+  }, [pending, busy, torrent, polls])
+  const selecting = !pending && torrent?.status === 'waiting_files_selection'
   const videos = torrent?.files.filter((f) => isVideo(f.file)) || []
   const picked = new Set(checked)
-  const bytes = torrent?.files.reduce((sum, f) => sum + (picked.has(f.fileId) ? f.bytes : 0), 0)
+  const chosen = torrent?.files.filter((f) => picked.has(f.fileId)) || []
+  const bytes = chosen.reduce((sum, f) => sum + f.bytes, 0)
+  function start(action) {
+    if (!confirmSelection(chosen, action, true)) return
+    const job = { action, files: chosen, listing: torrent.files, hash: torrent.hash }
+    setPending(job)
+    setPolls(0)
+    refresh(false, job)
+  }
   return (
-    <Modal title="Real-Debrid files" close={close} locked={busy && !!torrent}>
+    <Modal title="Real-Debrid files" close={close} locked={busy && (!!torrent || !!pending)}>
       <ErrorNote message={error} />
+      {pending && (
+        <p role="status" className="break">
+          {busy && <Spin />} Waiting for Real-Debrid ·{' '}
+          {pending.files.length === 1 ? pending.files[0].file : pending.files.length + ' files'}.
+          {polls >= 10 ? ' Use Refresh to check again.' : ' Checking automatically.'} Closing stops this
+          action and leaves the transfer in your library.
+        </p>
+      )}
       {torrent && (
         <>
           <h3 className="break">{torrent.name}</h3>
@@ -597,7 +788,7 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
             {torrent.status.replaceAll('_', ' ')} · {torrent.progress}%
           </p>
           <HashButtons hash={torrent.hash} />
-          {target && (
+          {target && !request && (
             <p>
               {torrent.match
                 ? 'Matching file shown first.'
@@ -611,6 +802,11 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
             </p>
           )}
           <Bulk selection={selection} />
+          {selection.selected.length === 1 && (
+            <fieldset className="line wrap file-actions" disabled={busy || !!working}>
+              <FileActions files={selection.selected} run={(action) => run(action, selection.selected)} />
+            </fieldset>
+          )}
           {selecting && (
             <>
               <p>
@@ -643,6 +839,7 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
                   <Check />
                   Start transfer ({checked.length})
                 </button>
+                {!!chosen.length && torrent.hash && !busy && <FileActions files={chosen} run={start} />}
               </div>
             </>
           )}
@@ -698,7 +895,7 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
         <button onClick={() => refresh()} disabled={busy}>
           {busy ? <Spin /> : <RefreshCw />}Refresh
         </button>
-        {torrent && (
+        {torrent && !pending && (
           <button className="danger" disabled={busy} onClick={remove}>
             <Trash2 />
             Delete transfer

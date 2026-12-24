@@ -229,7 +229,7 @@ export function HashButtons({ hash }) {
   )
 }
 
-export function TorrentPreview({ row, replace, open, status, folder = false }) {
+export function TorrentPreview({ row, replace, open, status, folder = false, selection }) {
   const [files, show] = useState(null)
   const [busy, wait] = useState(false)
   const [error, setError] = useState('')
@@ -286,6 +286,13 @@ export function TorrentPreview({ row, replace, open, status, folder = false }) {
     }
   }
   const visible = files?.filter((f) => f.file.toLowerCase().includes(filter.toLowerCase()))
+  const [{ picked }, setSelection] = selection
+  const choose = (picked) => setSelection({ picked, listing: files })
+  const checked = new Set(picked)
+  const hidden = picked.length - (visible?.filter((f) => checked.has(f)).length || 0)
+  useEffect(() => {
+    setSelection({ picked: [] })
+  }, [files, setSelection])
   return (
     <section className="torrent-preview">
       {!folder && !row.transferId && (
@@ -388,31 +395,58 @@ export function TorrentPreview({ row, replace, open, status, folder = false }) {
           </h4>
           <input
             placeholder="Filter torrent contents…"
+            aria-label="Filter torrent contents"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
+          <div className="folder-selection wrap">
+            <button
+              type="button"
+              className="text"
+              disabled={!visible.length}
+              onClick={() => choose([...new Set([...picked, ...visible])])}
+            >
+              Select visible
+            </button>
+            <button type="button" className="text" disabled={!picked.length} onClick={() => choose([])}>
+              Clear selection
+            </button>
+            <span aria-live="polite">
+              {picked.length} selected{hidden > 0 && ' · ' + hidden + ' hidden'}
+            </span>
+          </div>
           <div className="pack-files">
             {!visible.length && <p>No files match this filter.</p>}
             {visible.map((f, i) => (
-              <div className="between" key={i}>
-                <span className="break">
-                  {f.file}
-                  {f.media && (
-                    <small>
-                      {[
-                        f.media.dimensions,
-                        f.media.codec,
-                        f.media.hdr,
-                        f.media.audio?.length &&
-                          'Audio ' + f.media.audio.map((t) => t.lang || t.codec || '?').join(', '),
-                        f.media.subs?.length && 'Subs ' + f.media.subs.map((t) => t.lang || '?').join(', '),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </small>
-                  )}
-                </span>
-                <small>{f.estimatedBytes ? '≈' + size(f.estimatedBytes) : size(f.bytes)}</small>
+              <div key={i}>
+                <label className="between folder-item">
+                  <input
+                    type="checkbox"
+                    aria-label={'Select ' + f.file}
+                    checked={checked.has(f)}
+                    onChange={(e) =>
+                      choose(e.target.checked ? [...picked, f] : picked.filter((other) => other !== f))
+                    }
+                  />
+                  <span className="break">
+                    <span>{f.file}</span>
+                    {f.media && (
+                      <small>
+                        {[
+                          f.media.dimensions,
+                          f.media.codec,
+                          f.media.hdr,
+                          f.media.audio?.length &&
+                            'Audio ' + f.media.audio.map((t) => t.lang || t.codec || '?').join(', '),
+                          f.media.subs?.length && 'Subs ' + f.media.subs.map((t) => t.lang || '?').join(', '),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                    )}
+                  </span>
+                  <small>{f.estimatedBytes ? '≈' + size(f.estimatedBytes) : size(f.bytes)}</small>
+                </label>
               </div>
             ))}
           </div>

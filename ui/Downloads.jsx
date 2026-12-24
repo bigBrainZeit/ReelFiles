@@ -3,28 +3,30 @@ import { Download } from 'lucide-react'
 import { api, ErrorNote, Modal, size } from './common.jsx'
 
 const Queue = createContext(null)
-export function DownloadButton({ rows, zip = false, children }) {
+export function useDownload() {
   const enqueue = useContext(Queue)
+  return (rows, zip = false) => {
+    if (
+      zip &&
+      !confirm(
+        'Download ' +
+          rows.length +
+          ' selected files together in one ZIP? Opening the links can start provider transfers. Keep ReelFiles running until the download finishes.',
+      )
+    )
+      return
+    enqueue({
+      ids: rows.map((r) => r.id),
+      zip,
+      name: zip ? rows.length + ' files · ReelFiles.zip' : rows[0].file,
+    })
+  }
+}
+
+export function DownloadButton({ rows, zip = false, children }) {
+  const download = useDownload()
   return (
-    <button
-      className={zip ? 'text' : ''}
-      onClick={() => {
-        if (
-          zip &&
-          !confirm(
-            'Download ' +
-              rows.length +
-              ' visible files together in one ZIP? Opening the links can start provider transfers. Keep ReelFiles running until the download finishes.',
-          )
-        )
-          return
-        enqueue({
-          ids: rows.map((r) => r.id),
-          zip,
-          name: zip ? rows.length + ' files · ReelFiles.zip' : rows[0].file,
-        })
-      }}
-    >
+    <button className={zip ? 'text' : ''} onClick={() => download(rows, zip)}>
       <Download />
       {children || 'Download'}
     </button>
