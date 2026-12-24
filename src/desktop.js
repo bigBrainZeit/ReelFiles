@@ -1,9 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell } from 'electron'
 import { join } from 'node:path'
+import { pendingStart } from './install.js'
 import { createUpdater } from './updater.js'
 import { launchPlayer } from './players.js'
 import { startServer } from './server.js'
 
+let acknowledge
 const mac = process.platform === 'darwin'
 const externalSites = new Set([
   'https://www.imdb.com',
@@ -12,6 +14,7 @@ const externalSites = new Set([
 ])
 
 async function openReelFiles() {
+  acknowledge = pendingStart(app)
   const { server, url } = await startServer({ launchPlayer })
   app.on('will-quit', () => {
     server.close()
@@ -73,13 +76,25 @@ async function openReelFiles() {
     }
   }
   app.on('before-quit', preventClose)
-  ipcMain.handle('reelfiles:update', (event, ...args) => {
+  ipcMain.handle('reelfiles:update', async (event, ...args) => {
     if (
       event.sender !== contents ||
       event.senderFrame !== contents.mainFrame ||
       event.senderFrame.url !== url + '/'
     )
       throw new Error('Updates are available from the ReelFiles desktop window only.')
+    if (args[0] === 'ready') {
+      if (acknowledge) {
+        const ready = acknowledge
+        acknowledge = null
+        try {
+          await ready()
+        } catch {
+          app.exit(1)
+        }
+      }
+      return
+    }
     return updater.handle(...args)
   })
   contents.setWindowOpenHandler(({ url: target }) => {
@@ -123,6 +138,7 @@ if (app.requestSingleInstanceLock()) {
     .whenReady()
     .then(openReelFiles)
     .catch((error) => {
+      if (acknowledge) return app.exit(1)
       const detail =
         error.code === 'EADDRINUSE'
           ? `Local port ${error.port} is in use. Close the other ReelFiles server or app using that port and try again.`

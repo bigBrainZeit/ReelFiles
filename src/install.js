@@ -1,7 +1,7 @@
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { lstat, mkdtemp, rm } from 'node:fs/promises'
+import { lstat, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { Problem } from './http.js'
 import { downloadUpdate } from './releases.js'
 
@@ -48,6 +48,32 @@ export async function unpackMac(archive, folder, version) {
   return bundle
 }
 
+export function pendingStart(
+  app,
+  platform = process.platform + '-' + process.arch,
+  executable = process.execPath,
+  env = process.env,
+) {
+  const { RF_STAGE: stage, RF_VERSION: version, RF_TARGET: target } = env
+  if (
+    !stage ||
+    !app.isPackaged ||
+    version !== app.getVersion() ||
+    !/^\.reelfiles-update-[a-zA-Z0-9]+$/.test(basename(stage)) ||
+    dirname(stage) !== dirname(target || '') ||
+    installTarget(platform, executable, env.REELFILES_PORTABLE) !== target
+  )
+    return
+  const timer = setTimeout(() => app.exit(1), 45000)
+  timer.unref()
+  return async () => {
+    const previous = join(stage, platform === 'win32-x64' ? 'Previous.exe' : 'Previous.app')
+    await lstat(previous)
+    await writeFile(join(stage, 'ready'), version, { flag: 'wx', mode: 0o600 })
+    clearTimeout(timer)
+  }
+}
+
 const macSwap = `
 set -eu
 old="$RF_STAGE/Previous.app"
@@ -63,10 +89,22 @@ if ! /bin/mv "$RF_TARGET" "$old"; then
   exit 1
 fi
 if /bin/mv "$RF_NEW" "$RF_TARGET"; then
-  if /usr/bin/open "$RF_TARGET"; then
-    /bin/rm -rf "$RF_STAGE"
-    exit 0
-  fi
+  "$RF_TARGET/Contents/MacOS/ReelFiles" </dev/null >/dev/null 2>&1 &
+  child=$!
+  n=0
+  while kill -0 "$child" 2>/dev/null; do
+    if [ -f "$RF_STAGE/ready" ]; then
+      /bin/rm -rf "$RF_STAGE"
+      exit 0
+    fi
+    n=$((n + 1))
+    if [ "$n" -gt 650 ]; then
+      kill -TERM "$child" 2>/dev/null || true
+      break
+    fi
+    sleep 0.1
+  done
+  wait "$child" || true
   /bin/mv "$RF_TARGET" "$RF_NEW"
 fi
 /bin/mv "$old" "$RF_TARGET"
@@ -87,12 +125,19 @@ if (!$launcher.WaitForExit(60000)) { exit 1 }
 try {
   [IO.File]::Move($target, $backup)
   [IO.File]::Move($next, $target)
-  Start-Process -FilePath $target
+  $candidate = Start-Process -FilePath $target -PassThru
+  $marker = Join-Path $env:RF_STAGE 'ready'
+  $deadline = [DateTime]::UtcNow.AddMinutes(3)
+  while (!(Test-Path -LiteralPath $marker)) {
+    if ($candidate.WaitForExit(250)) { throw 'New version failed to start' }
+    if ([DateTime]::UtcNow -gt $deadline) { exit 1 }
+  }
 } catch {
   if ([IO.File]::Exists($backup)) {
     if ([IO.File]::Exists($target)) { [IO.File]::Move($target, $next) }
     [IO.File]::Move($backup, $target)
   }
+  $env:RF_STAGE = $null
   Start-Process -FilePath $target
   exit 1
 }

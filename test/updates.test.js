@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { downloadUpdate, latest, selectUpdate } from '../src/releases.js'
-import { installTarget } from '../src/install.js'
+import { installTarget, pendingStart } from '../src/install.js'
 import { createUpdater } from '../src/updater.js'
 
 const mac = 'darwin-arm64'
@@ -207,4 +207,22 @@ test('a live torrent test blocks installation even when it starts during prepara
   assert.match((await f.handle('install')).error, /live test/)
   assert.deepEqual(f.events.slice(-2), ['prepare', 'cancel'])
   assert.equal(f.installing(), false)
+})
+
+test('only the running update target can acknowledge startup and the backup remains intact', async (t) => {
+  const home = temporary(t)
+  const stage = mkdtempSync(join(home, '.reelfiles-update-'))
+  const app = { isPackaged: true, getVersion: () => '1.2.0' }
+  const target = join(home, 'ReelFiles.app')
+  const exe = join(target, 'Contents', 'MacOS', 'ReelFiles')
+  const env = { RF_STAGE: stage, RF_VERSION: '1.2.0', RF_TARGET: target }
+  assert.equal(pendingStart(app, mac, exe, { ...env, RF_VERSION: '1.1.0' }), undefined)
+  assert.equal(pendingStart(app, mac, exe, { ...env, RF_STAGE: home }), undefined)
+  assert.equal(pendingStart(app, mac, exe, { ...env, RF_TARGET: join(home, 'Different.app') }), undefined)
+  mkdirSync(join(stage, 'Previous.app'))
+  const ready = pendingStart(app, mac, exe, env)
+  assert.deepEqual(readdirSync(stage), ['Previous.app'])
+  await ready()
+  assert.equal(readFileSync(join(stage, 'ready'), 'utf8'), app.getVersion())
+  assert.deepEqual(readdirSync(stage).sort(), ['Previous.app', 'ready'])
 })

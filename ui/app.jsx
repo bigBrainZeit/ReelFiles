@@ -246,6 +246,11 @@ function App() {
       .catch((e) => fail(e.message))
   }, [])
   useEffect(() => {
+    if (!state || !window.reelUpdates) return
+    const id = setTimeout(() => window.reelUpdates.ready(), 1800)
+    return () => clearTimeout(id)
+  }, [!!state])
+  useEffect(() => {
     if (!notice) return
     const t = setTimeout(() => notify(null), 4500)
     return () => clearTimeout(t)
