@@ -4,7 +4,7 @@ import { Debrid } from '../src/debrid.js'
 import { cacheHint, infoHash, readTorrent, listedFiles } from '../src/torrents.js'
 import { describe, inspected } from '../src/metadata.js'
 import { withFileInfo } from '../src/fileInfo.js'
-import { entry } from '../src/sources.js'
+import { entry, getTorrent } from '../src/sources.js'
 import { enrichResults } from '../ui/results.js'
 import { matches, sorted, baseFilters as base } from '../ui/filter.js'
 
@@ -423,4 +423,18 @@ test('measured QHD keeps its quality tier between HD and UHD', () => {
   const row = inspected({ media: { track: [{ '@type': 'Video', Width: 2560, Height: 1440 }] } })
   assert.equal(row.resolution, 1440)
   assert.equal(sorted([row, { resolution: 2160 }, { resolution: 1080 }])[1], row)
+})
+
+test('Prowlarr keeps a matching tracker magnet private and refuses mismatched hints', async () => {
+  const infoHash = 'b'.repeat(40)
+  const source = { kind: 'prowlarr', id: 's', address: 'https://example.invalid', label: 'Indexer' }
+  const magnetUrl = 'magnet:?xt=urn:btih:' + infoHash + '&tr=https%3A%2F%2Ftracker.invalid%2Fsecret'
+  const result = entry({ title: 'Pack', infoHash, magnetUrl, downloadUrl: source.address + '/file' }, source)
+  assert.equal(await getTorrent(result, source), magnetUrl)
+  assert.doesNotMatch(JSON.stringify(result.data), /secret|tracker/)
+  const conflict = entry(
+    { title: 'Pack', infoHash, magnetUrl: magnetUrl.replace(infoHash, 'c'.repeat(40)) },
+    source,
+  )
+  assert.equal(await getTorrent(conflict, source), 'magnet:?xt=urn:btih:' + infoHash)
 })

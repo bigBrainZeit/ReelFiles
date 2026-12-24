@@ -269,7 +269,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer } 
             const hash = infoHash(file)
             if (!hash || (item.data.hash && item.data.hash !== hash))
               throw new Problem('The returned magnet did not match this result.')
-            item.magnet = file
+            if (!item.magnet || !/[?&]tr=/i.test(item.magnet)) item.magnet = file
             item.data.hash = hash
           }
           item.grabbed = true

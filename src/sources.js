@@ -185,14 +185,15 @@ export function entry(raw, source, video) {
   const displayedHash = String(raw.description || raw.title || '').match(
     /^Info hash:[ \t]*([a-f0-9]{40})[ \t]*$/im,
   )?.[1]
-  const magnet =
+  const hashOnly =
     magnetFor(raw.infoHash) ||
     magnetFor(h.infoHash) ||
     magnetFor(raw.clientResolve?.infoHash) ||
-    magnetFor(raw.clientResolve?.magnetUri) ||
-    magnetFor(raw.magnetUrl) ||
-    magnetFor(raw.url) ||
     magnetFor(displayedHash)
+  const supplied = [raw.clientResolve?.magnetUri, raw.magnetUrl, raw.url]
+    .map(magnetFor)
+    .find((uri) => uri && (!hashOnly || infoHash(uri) === infoHash(hashOnly)))
+  const magnet = supplied || hashOnly
   const origin = new URL(source.address).origin
   const grab = [raw.magnetUrl, raw.downloadUrl].find((u) => {
     try {
@@ -246,7 +247,7 @@ export async function search(source, video, query) {
 }
 
 export async function getTorrent(entry, source) {
-  if (entry.magnet) return entry.magnet
+  if (entry.magnet && (!entry.grab || /[?&]tr=/i.test(entry.magnet) || entry.grabbed)) return entry.magnet
   if (!entry.grab || !source || endpoint(entry.grab).origin !== endpoint(source.address).origin)
     throw new Problem('No torrent or magnet is available for this result.')
   const res = await fetch(entry.grab, {
@@ -257,12 +258,18 @@ export async function getTorrent(entry, source) {
   if (!res.ok) {
     await res.body?.cancel()
     const uri = magnetFor(res.headers.get('location'))
-    if (uri) return uri
+    if (uri) return checkedMagnet(entry, uri)
     throw new Problem('Prowlarr did not return a torrent or magnet.')
   }
   const file = await bytes(res, 8 * 1024 * 1024)
   if (file[0] === 100 && file.includes('4:info')) return file
   const uri = magnetFor(file.toString().trim())
-  if (uri) return uri
+  if (uri) return checkedMagnet(entry, uri)
   throw new Problem('The result is not a torrent.')
+}
+
+function checkedMagnet(entry, uri) {
+  if (entry.data.hash && infoHash(uri) !== entry.data.hash)
+    throw new Problem('The returned magnet did not match this result.')
+  return uri
 }
