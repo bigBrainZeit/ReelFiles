@@ -1,9 +1,10 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { settings } from './settings.js'
 import { homedir } from 'node:os'
-import { dirname, extname, join } from 'node:path'
+import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   connectSource,
@@ -54,17 +55,31 @@ async function input(req) {
   }
 }
 
-export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer } = {}) {
+export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, storage } = {}) {
   if (
     castOrigin &&
     (endpoint(castOrigin).protocol !== 'https:' || endpoint(castOrigin).origin !== castOrigin)
   )
     throw new Problem('CAST_ORIGIN must be an HTTPS origin without a trailing slash.')
-  let remember = !!configPath && existsSync(configPath)
-  const config = remember
-    ? JSON.parse(readFileSync(configPath, 'utf8'))
-    : { sources: [], token: '', castKey: key() }
-  const sources = config.sources
+  let preferences, config, sources
+  const ready = settings(configPath, storage).then((data) => {
+    preferences = data
+    config = data.config
+    sources = config.sources
+  })
+  let changing = false
+  async function change(patch, remember = preferences.remember) {
+    if (changing) throw new Problem('A settings change is in progress. Try again.')
+    changing = true
+    try {
+      const next = { ...config, ...patch }
+      if (remember || preferences.remember) await preferences.save(next, remember)
+      config = next
+      sources = next.sources
+    } finally {
+      changing = false
+    }
+  }
   const inspections = inspectionCache(configPath)
   const entries = new Map(),
     casts = new Map(),
@@ -85,17 +100,6 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer } 
       if (item.sourceId === 'rd' && (!id || item.transferId === id)) casts.delete(video)
   }
   const rd = () => new Debrid(config.token, rdBase)
-  function save() {
-    if (!configPath) return
-    if (!remember) {
-      if (existsSync(configPath)) unlinkSync(configPath)
-      return
-    }
-    mkdirSync(dirname(configPath), { recursive: true, mode: 0o700 })
-    const temp = configPath + '.' + key()
-    writeFileSync(temp, JSON.stringify(config), { mode: 0o600, flag: 'wx' })
-    renameSync(temp, configPath)
-  }
   function keep(item) {
     if (!item.expires) inspections.restore(item)
     entries.set(item.data.id, item)
@@ -146,7 +150,10 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer } 
       connected: !!config.token,
       checker: !!config.checker,
       desktop: !!launchPlayer,
-      remember,
+      remember: preferences.remember,
+      settingsWarning: preferences.warning,
+      settingsLocked: preferences.locked,
+      protectedSettings: !!storage,
       manifest: castBase() + '/manifest.json',
       casts: Array.from(casts, ([video, item]) => ({ video, file: item.data.file })),
     }
@@ -177,43 +184,37 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer } 
       case 'state':
         return state()
       case 'remember': {
-        const previous = remember
-        remember = !!body.enabled
-        try {
-          save()
-        } catch {
-          remember = previous
-          throw new Problem('Could not update settings. Check write permissions for ~/.reelfiles.')
-        }
+        await change({}, !!body.enabled)
         return state()
       }
       case 'source': {
         const added = await connectSource(body)
         if (sources.some((s) => s.address === added.address))
           throw new Problem('That source is already connected.')
-        sources.push(added)
-        save()
+        await change({ sources: [...sources, added] })
         return state()
       }
       case 'toggle':
       case 'remove':
         if (!source) throw new Problem('Source missing.')
+        await change({
+          sources:
+            route === 'remove'
+              ? sources.filter((s) => s !== source)
+              : sources.map((s) => (s === source ? { ...s, enabled: !s.enabled } : s)),
+        })
         if (route === 'remove') {
           forget(source.id)
-          sources.splice(sources.indexOf(source), 1)
-        } else source.enabled = !source.enabled
-        save()
+        }
         return state()
       case 'checker':
-        config.checker = body.remove ? null : await connectChecker(body)
-        save()
+        await change({ checker: body.remove ? null : await connectChecker(body) })
         return state()
       case 'account': {
         const token = String(body.token || '').trim()
         if (token) await new Debrid(token, rdBase).check()
+        await change({ token })
         invalidate()
-        config.token = token
-        save()
         return state()
       }
       case 'titles':
@@ -408,9 +409,8 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer } 
         casts.delete(video)
         return state()
       case 'rotate':
+        await change({ castKey: key() })
         casts.clear()
-        config.castKey = key()
-        save()
         return state()
       default:
         throw new Problem('Unknown action.', 404)
@@ -430,6 +430,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer } 
       "default-src 'self'; img-src 'self' https://images.metahub.space https://image.tmdb.org data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
     )
     try {
+      await ready
       const port = server.address().port
       const local = ['127.0.0.1:' + port, 'localhost:' + port]
       const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname)
@@ -518,8 +519,9 @@ export async function startServer({
   configPath = join(homedir(), '.reelfiles', 'settings.json'),
   castOrigin = process.env.CAST_ORIGIN,
   launchPlayer,
+  storage,
 } = {}) {
-  const server = createApp({ configPath, castOrigin, launchPlayer })
+  const server = createApp({ configPath, castOrigin, launchPlayer, storage })
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
   return { server, url: 'http://127.0.0.1:' + server.address().port }

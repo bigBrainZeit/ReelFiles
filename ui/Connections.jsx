@@ -214,15 +214,20 @@ export function Connections({ state, setState, back, casts = false, initialGroup
         <input
           type="checkbox"
           checked={state.remember}
-          disabled={busy}
+          disabled={busy || state.settingsLocked}
           onChange={() => change('remember', { enabled: !state.remember })}
         />
         Remember connections on this computer
       </label>
       <p>
-        {state.remember
-          ? 'Keys and URLs are stored unencrypted in ~/.reelfiles/settings.json. Uncheck to remove the saved copy.'
-          : 'Connections and the private cast URL last until you quit ReelFiles. Saving stores keys and URLs unencrypted in your home folder.'}
+        {state.settingsWarning ||
+          (state.protectedSettings
+            ? state.remember
+              ? 'Connections are encrypted with OS storage. Uncheck to remove the saved copy.'
+              : 'Remember encrypts keys and URLs with OS storage. Otherwise they last until you quit.'
+            : state.remember
+              ? 'Browser server connections are unencrypted. Uncheck to remove the saved copy.'
+              : 'Use the desktop app for encrypted storage. This browser server saves keys and URLs unencrypted on this computer.')}
       </p>
     </div>
   )

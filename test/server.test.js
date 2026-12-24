@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, statSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,6 +7,9 @@ import { createServer } from 'node:http'
 import { createApp, startServer } from '../src/server.js'
 import { publicIP } from '../src/http.js'
 import { torrentFiles } from '../src/debrid.js'
+
+const profileRoot = mkdtempSync(join(tmpdir(), 'reelfiles-profiles-'))
+after(() => rmSync(profileRoot, { recursive: true, force: true, maxRetries: 5 }))
 
 const movie = readFileSync(new URL('./fixtures/slovak.mkv', import.meta.url))
 const hash = '1234'.repeat(10)
@@ -31,7 +34,7 @@ async function listen(t, server) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => {
     server.closeAllConnections()
-    server.close()
+    return new Promise((resolve) => server.close(resolve))
   })
   return 'http://127.0.0.1:' + server.address().port
 }
@@ -352,8 +355,8 @@ test('stream discovery is read-only and manual inspection parses real Matroska s
 })
 
 test('successful inspections survive a restart and skip media requests without remembering connections', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'reelfiles-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const dir = mkdtempSync(join(profileRoot, 'profile-'))
+
   const configPath = join(dir, 'settings.json')
   const first = await setup(t, { configPath })
   const { rows } = await first.stream()
@@ -414,8 +417,8 @@ test('inspection reuse respects pack indices, byte conflicts and direct file ide
 })
 
 test('an unreadable inspection store leaves searches and manual inspection usable', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'reelfiles-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const dir = mkdtempSync(join(profileRoot, 'profile-'))
+
   writeFileSync(join(dir, 'inspections.sqlite'), 'invalid database')
   const { stream, call } = await setup(t, { configPath: join(dir, 'settings.json') })
   const { rows } = await stream()
@@ -487,8 +490,8 @@ test('Prowlarr general queries, Real-Debrid add, explicit file selection and unl
 })
 
 test('restrict local API, optional persistence and external cast origin', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'reelfiles-'))
-  t.after(() => rmSync(dir, { recursive: true }))
+  const dir = mkdtempSync(join(profileRoot, 'profile-'))
+
   const configPath = join(dir, 'settings.json')
   const { app, call, stream } = await setup(t, { configPath, castOrigin: 'https://cast.example.org' })
   const { state } = await stream()
@@ -893,4 +896,52 @@ test('only completed live tests count as ready and a failed cleanup identifies t
     assert.equal(calls.at(-1).method, 'DELETE')
     assert.equal(calls.at(-1).path, '/torrents/delete/TEMP')
   }
+})
+
+test('settings migrate to protected storage and failed encryption never commits a toggle', async (t) => {
+  const dir = mkdtempSync(join(profileRoot, 'profile-'))
+
+  const configPath = join(dir, 'settings.json')
+  const first = await setup(t, { configPath })
+  await first.stream()
+  await first.call('account', { token: 'old-key' })
+  await first.call('remember', { enabled: true })
+  const vault = new Map()
+  let available = true
+  const storage = {
+    isAsyncEncryptionAvailable: async () => available,
+    encryptStringAsync: async (value) => {
+      const key = String(vault.size)
+      vault.set(key, value)
+      return Buffer.from(key)
+    },
+    decryptStringAsync: async (value) => ({ result: vault.get(value.toString()) }),
+  }
+  const { call } = await setup(t, { configPath, storage })
+  const state = await call('state')
+  assert(state.protectedSettings && state.connected && state.remember)
+  const copy = readFileSync(configPath, 'utf8')
+  assert.doesNotMatch(copy, /old-key|private|manifest/)
+  available = false
+  await call('toggle', { id: state.sources[0].id }, 400)
+  assert((await call('state')).sources[0].enabled)
+  assert.equal(readFileSync(configPath, 'utf8'), copy)
+  const restart = await setup(t, { configPath, storage })
+  assert((await restart.call('state')).connected)
+  const web = await setup(t, { configPath })
+  assert((await web.call('state')).settingsLocked)
+  await web.call('remember', { enabled: true }, 400)
+  assert.equal(readFileSync(configPath, 'utf8'), copy)
+})
+
+test('malformed settings are preserved while a temporary session stays usable', async (t) => {
+  const dir = mkdtempSync(join(profileRoot, 'profile-'))
+
+  const configPath = join(dir, 'settings.json')
+  writeFileSync(configPath, '{invalid')
+  const { call, stream } = await setup(t, { configPath })
+  assert((await call('state')).settingsWarning)
+  assert((await stream()).rows.length)
+  await call('remember', { enabled: true }, 400)
+  assert.equal(readFileSync(configPath, 'utf8'), '{invalid')
 })

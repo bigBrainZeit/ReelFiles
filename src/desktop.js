@@ -15,7 +15,7 @@ const externalSites = new Set([
 
 async function openReelFiles() {
   acknowledge = pendingStart(app)
-  const { server, url } = await startServer({ launchPlayer })
+  const { server, url } = await startServer({ launchPlayer, storage: safeStorage })
   app.on('will-quit', () => {
     server.close()
     server.closeAllConnections()

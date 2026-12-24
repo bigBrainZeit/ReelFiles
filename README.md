@@ -12,7 +12,7 @@ On Windows x64, copy **ReelFiles-Portable-x64.exe** anywhere and double-click it
 
 For folder builds on Windows or Linux, keep the whole packaged folder together. Closing the window quits the app.
 
-The desktop app and browser version use the same local port and saved connections. If you already started the browser version with `npm start`, press Ctrl+C in that terminal before opening the desktop app.
+The desktop app and browser server use the same local port. Only the desktop app can open OS-encrypted connections. If you already started the browser version with `npm start`, press Ctrl+C in that terminal before opening the desktop app.
 
 ## Update the desktop app
 
@@ -45,7 +45,7 @@ ReelFiles accepts IMDb-linked movies and series, including supported mixed lists
 
 Filter by **Source** to isolate a connection or **Indexer** to isolate a provider reported by an add-on or Prowlarr. Public indexers normally return torrent references. Add a result to Real-Debrid and select a file before inspecting, playing, casting or downloading it.
 
-The app keeps credentials in the local process by default. **Remember connections** writes all current sources, the optional StremThru login, the Real-Debrid key and the private cast key unencrypted to `~/.reelfiles/settings.json` in your home directory. Use this only on a trusted account. Uncheck it to remove the saved copy. Active casts and search results are session-only. Results expire after four hours. Provider links can expire sooner.
+The app keeps credentials in the local process by default. **Remember connections** encrypts saved connections and the private cast key with OS storage in the desktop app. On desktop startup, readable legacy settings migrate in place. Earlier builds and the standalone browser server cannot open that encrypted file. The browser server warns before saving unencrypted connections. Uncheck Remember to remove a readable saved copy. If settings cannot be opened, ReelFiles leaves the original file alone and allows temporary connections. To start over, quit the app and move `~/.reelfiles/settings.json` to a secure backup location. Active casts and search results are session-only. Results expire after four hours. Provider links can expire sooner.
 
 ## Quality sorting
 

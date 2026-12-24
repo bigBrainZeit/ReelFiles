@@ -392,6 +392,11 @@ function App() {
     <>
       <Header {...{ page, go, state }} browse={chooseTitle} />
       <main>
+        {state.settingsWarning && (
+          <p className="notice contain" role="alert">
+            {state.settingsWarning}
+          </p>
+        )}
         {page === 'Browse' && (
           <>
             <Hero
