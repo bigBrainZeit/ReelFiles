@@ -449,8 +449,17 @@ function App() {
   if (!state) return <div className="wait">{error ? <ErrorNote message={error} /> : <Spin />}</div>
   const home = page === 'Browse' && !title
   const search = <Search key={route.index} browse={chooseTitle} snapshot={route.search} />
+  const notification = notice && (
+    <div role="status" className="toast">
+      <Check />
+      {notice}
+      <button className="icon" aria-label="Dismiss" onClick={() => notify(null)}>
+        <X />
+      </button>
+    </div>
+  )
   return (
-    <>
+    <Downloads notification={notification}>
       <Header {...{ page, go, state, nav }} search={!home && search} />
       <main>
         {state.settingsWarning && (
@@ -617,20 +626,7 @@ function App() {
           <ErrorNote message={error} />
         </Modal>
       )}
-      {notice && (
-        <div role="status" className="toast">
-          <Check />
-          {notice}
-          <button className="icon" aria-label="Dismiss" onClick={() => notify(null)}>
-            <X />
-          </button>
-        </div>
-      )}
-    </>
+    </Downloads>
   )
 }
-createRoot(document.querySelector('#root')).render(
-  <Downloads>
-    <App />
-  </Downloads>,
-)
+createRoot(document.querySelector('#root')).render(<App />)

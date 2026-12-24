@@ -53,12 +53,13 @@ test(
       await page.getByText('Dune Part Two').waitFor()
       await page.getByRole('button', { name: 'Forward' }).click()
       await page.getByRole('heading', { name: 'Dune', exact: true }).waitFor()
-      for (const width of [1380, 1120, 980, 768, 480]) {
+      for (const width of [1440, 1411, 1380, 1361, 1281, 1251, 1121, 1120, 1081, 980, 951, 768, 480]) {
         await desktop.evaluate(
           ({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 760),
           width,
         )
         await page.waitForFunction((w) => window.innerWidth === w, width)
+        assert((await field.boundingBox()).width >= 120, 'Search field squeezed at ' + width)
         assert(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
           'Overflow at ' + width,

@@ -267,15 +267,18 @@ export function Library({ connected, active, scroll, setup, open, revision, save
           </button>
         )}
       </div>
-      <button onClick={savedList}>
-        <Bookmark />
-        Favorites &amp; history
-      </button>
-      {!connected ? (
-        <button className="primary" onClick={setup}>
-          Connect Real-Debrid
+      <div className="wrap">
+        <button onClick={savedList}>
+          <Bookmark />
+          Favorites &amp; history
         </button>
-      ) : (
+        {!connected && (
+          <button className="primary" onClick={setup}>
+            Connect Real-Debrid
+          </button>
+        )}
+      </div>
+      {connected && (
         <>
           <div className="line wrap">
             <input
@@ -322,12 +325,14 @@ export function Library({ connected, active, scroll, setup, open, revision, save
           {!busy && !matches.length && !error && (
             <p>{search ? 'No matching transfers.' : 'No transfers yet.'}</p>
           )}
-          <div className="between">
+          <div className="between pagination">
             <button disabled={busy || current === 1} onClick={() => setPage(current - 1)}>
               <ArrowLeft />
               Previous
             </button>
-            Page {current} of {pages} · {matches.length} transfers
+            <span>
+              Page {current} of {pages} · {matches.length} transfers
+            </span>
             <button disabled={busy || current >= pages} onClick={() => setPage(current + 1)}>
               Next
               <ArrowRight />

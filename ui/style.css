@@ -94,6 +94,7 @@ input::placeholder {
 input[type='checkbox'] {
   width: 15px;
   height: 15px;
+  flex-shrink: 0;
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
@@ -261,7 +262,7 @@ th button:hover,
 }
 .nav {
   min-height: 74px;
-  gap: clamp(14px, 2.4vw, 47px);
+  gap: 16px;
 }
 .brand {
   font-size: 22px;
@@ -281,7 +282,7 @@ nav {
 nav button {
   color: #a7b3c2;
   font-size: 14px;
-  padding: 10px 13px;
+  padding: 10px 9px;
   gap: 7px;
 }
 nav button[aria-current] {
@@ -305,6 +306,7 @@ nav button[aria-current] {
 .quick input:not([type='checkbox']) {
   background: none;
   border: none;
+  margin: 0;
   padding: 0;
   outline: none;
   color: white;
@@ -373,7 +375,7 @@ nav button[aria-current] {
 .results {
   position: absolute;
   top: calc(100% + 12px);
-  left: 0;
+  right: 0;
   min-width: 100%;
   width: min(420px, 86vw);
   border: 1px solid var(--line);
@@ -597,6 +599,8 @@ aside .between svg {
   gap: 10px;
   color: #c7cfda;
   cursor: pointer;
+}
+aside .check {
   margin-top: 14px;
 }
 .check small {
@@ -715,6 +719,7 @@ th:first-child {
   padding-left: 20px;
 }
 td:last-child {
+  padding-left: 0;
   padding-right: 17px;
 }
 td {
@@ -895,8 +900,11 @@ dialog,
   flex: 1;
   overflow-wrap: anywhere;
 }
-.entry .check {
-  margin: 0;
+.entry.wrap > div {
+  flex-basis: 12rem;
+}
+.line.wrap > input {
+  flex: 1 1 220px;
 }
 .line > *:not(input):not(label):not(code) {
   flex-shrink: 0;
@@ -1056,14 +1064,6 @@ dialog,
     font-size: 24px;
   }
 }
-@media (min-width: 851px) and (max-width: 1410px) {
-  .nav {
-    gap: 16px;
-  }
-  nav button {
-    padding-inline: 8px;
-  }
-}
 .formgrid {
   display: flex;
   gap: 12px;
@@ -1134,10 +1134,18 @@ video {
 .wait {
   justify-content: center;
 }
-.toast {
+.notifications {
   position: fixed;
   bottom: 22px;
-  right: 24px;
+  inset-inline: min(24px, var(--gap));
+  z-index: 6;
+  pointer-events: none;
+}
+.notifications [role='status'] {
+  margin-left: auto;
+}
+.toast {
+  pointer-events: auto;
   padding: 14px;
   box-shadow: 0 8px 30px #0005;
 }
@@ -1148,6 +1156,15 @@ video {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+@media (max-width: 1360px) {
+  .rd span,
+  .rd svg:last-child {
+    display: none;
+  }
+  .rd {
+    padding: 10px;
   }
 }
 @media (max-width: 1280px) {
@@ -1164,19 +1181,6 @@ video {
   aside .chips button {
     font-size: 11px;
     padding: 7px;
-  }
-  .nav {
-    gap: 16px;
-  }
-  nav button {
-    padding-inline: 9px;
-  }
-  .rd span,
-  .rd svg:last-child {
-    display: none;
-  }
-  .rd {
-    padding: 10px;
   }
   td,
   th {
@@ -1203,10 +1207,11 @@ video {
     width: 110px;
   }
   td:last-child {
+    padding-left: 0;
     padding-right: 8px;
   }
 }
-@media (max-width: 1120px) {
+@media (max-width: 1250px) {
   nav button svg {
     display: none;
   }
@@ -1216,6 +1221,21 @@ video {
   }
   .search kbd {
     display: none;
+  }
+}
+@media (max-width: 1080px) {
+  .nav {
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding-block: 14px;
+  }
+  nav {
+    order: 4;
+    justify-content: space-between;
+    width: 100%;
+  }
+  nav button svg {
+    display: block;
   }
 }
 @media (max-width: 1050px) {
@@ -1246,30 +1266,6 @@ video {
   }
   .show aside input[type='number'] {
     max-width: 140px;
-  }
-  .nav {
-    flex-wrap: wrap;
-  }
-  .results {
-    right: 0;
-    left: auto;
-  }
-}
-@media (max-width: 950px) {
-  .nav {
-    gap: 8px 14px;
-    padding-block: 14px;
-  }
-  nav {
-    order: 4;
-    justify-content: space-between;
-    width: 100%;
-  }
-  nav button svg {
-    display: block;
-  }
-  .search {
-    margin-left: auto;
   }
 }
 @media (max-width: 850px) {
@@ -1355,20 +1351,22 @@ video {
     display: none;
   }
   .toolbar {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
     gap: 6px;
-    flex-wrap: wrap;
     margin-bottom: 12px;
   }
   .toolbar h2 {
     font-size: 18px;
     gap: 6px;
   }
-  .sort {
+  .toolbar .sort {
     margin-left: auto;
-    max-width: 154px;
+    max-width: 100%;
   }
-  .quick {
-    order: 4;
+  .toolbar .quick {
+    grid-column: 1 / -1;
+    grid-row: 2;
     width: 100%;
   }
   .sort,
@@ -1387,7 +1385,7 @@ video {
     display: grid;
     grid-template-columns: 1fr 1.15fr 1.35fr;
     padding: 15px;
-    position: relative;
+    gap: 16px 8px;
     border-bottom: 1px solid var(--line);
   }
   tr:last-child {
@@ -1402,9 +1400,7 @@ video {
     font-size: 12px;
   }
   td:first-child {
-    grid-column: span 3;
-    padding-right: 98px;
-    margin-bottom: 16px;
+    grid-column: span 2;
   }
   td[data-label]:before {
     display: block;
@@ -1414,9 +1410,8 @@ video {
     margin-bottom: 6px;
   }
   td:last-child {
-    position: absolute;
-    top: 16px;
-    right: 10px;
+    grid-area: 1 / 3;
+    align-self: center;
     padding: 0;
   }
   .quality {
@@ -1455,6 +1450,11 @@ video {
   }
 }
 @media (max-width: 480px) {
+  .pagination span {
+    order: -1;
+    flex-basis: 100%;
+    text-align: center;
+  }
   nav button svg {
     display: none;
   }
@@ -1551,9 +1551,6 @@ details[open] summary {
   text-align: left;
   justify-content: space-between;
   overflow-wrap: anywhere;
-}
-.batch .check {
-  margin: 0;
 }
 .batch span svg {
   vertical-align: middle;
@@ -1659,6 +1656,7 @@ details[open] summary {
 .inside label select,
 .page .line select {
   display: block;
+  min-height: 38px;
   padding: 8px;
   background: var(--panel);
   color: inherit;
@@ -1669,23 +1667,10 @@ details[open] summary {
 .inside .line label {
   max-width: 100%;
 }
-@media (min-width: 951px) and (max-width: 1250px) {
-  .nav {
-    gap: 12px;
-  }
-  nav button {
-    padding: 9px;
-  }
-}
 @media (max-width: 540px) {
   .rd span {
     display: none;
   }
-}
-.downloads {
-  right: auto;
-  left: var(--gap);
-  z-index: 6;
 }
 .inside section:has(progress) {
   margin: 12px 0;

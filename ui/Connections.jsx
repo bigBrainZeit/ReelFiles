@@ -431,25 +431,27 @@ export function Connections({ state, setState, back, casts = false, initialGroup
               Browse {s.catalogs.length} {s.catalogs.length === 1 ? 'list' : 'lists'} <ArrowRight />
             </button>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={s.enabled}
+          <span className="line">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={s.enabled}
+                disabled={busy}
+                onChange={() => change('toggle', { id: s.id })}
+              />
+              Enabled
+            </label>
+            <button
+              className="icon"
+              aria-label={'Remove ' + s.label}
               disabled={busy}
-              onChange={() => change('toggle', { id: s.id })}
-            />
-            Enabled
-          </label>
-          <button
-            className="icon"
-            aria-label={'Remove ' + s.label}
-            disabled={busy}
-            onClick={() => {
-              if (confirm('Remove ' + s.label + ' and its active casts?')) change('remove', { id: s.id })
-            }}
-          >
-            <Trash2 />
-          </button>
+              onClick={() => {
+                if (confirm('Remove ' + s.label + ' and its active casts?')) change('remove', { id: s.id })
+              }}
+            >
+              <Trash2 />
+            </button>
+          </span>
         </div>
       ))}
       <form className="card" onSubmit={submit}>

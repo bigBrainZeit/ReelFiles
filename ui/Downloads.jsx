@@ -33,7 +33,7 @@ export function DownloadButton({ rows, zip = false, children }) {
 
 const active = (job) => ['waiting', 'sending'].includes(job.state)
 
-export function Downloads({ children }) {
+export function Downloads({ children, notification }) {
   const [jobs, set] = useState([])
   const [open, show] = useState(false)
   const pending = jobs.filter(active)
@@ -92,16 +92,19 @@ export function Downloads({ children }) {
     <Queue.Provider value={begin}>
       {children}
       {jobs.map((job) => job.url && <iframe key={job.id} hidden title="Save file" src={job.url} />)}
-      {jobs.length > 0 && !open && (
-        <button className="toast downloads" onClick={() => show(true)}>
-          <Download />
-          {pending.length
-            ? 'Downloading · ' + pending.length
-            : jobs.some((j) => j.error)
-              ? 'Download failed'
-              : 'View downloads'}
-        </button>
-      )}
+      <div className="notifications wrap">
+        {jobs.length > 0 && !open && (
+          <button className="toast" onClick={() => show(true)}>
+            <Download />
+            {pending.length
+              ? 'Downloading · ' + pending.length
+              : jobs.some((j) => j.error)
+                ? 'Download failed'
+                : 'View downloads'}
+          </button>
+        )}
+        {notification}
+      </div>
       {open && (
         <Modal title="Downloads" close={close}>
           {jobs.map((job) => (
