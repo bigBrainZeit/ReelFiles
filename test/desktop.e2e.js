@@ -1,0 +1,105 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
+import { mkdtempSync, rmSync, copyFileSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { _electron } from 'playwright-core'
+import pkg from '../package.json' with { type: 'json' }
+
+test(
+  'packaged desktop boots, navigates and exposes the updater in an isolated profile',
+  { skip: process.platform !== 'darwin' },
+  async (t) => {
+    const home = mkdtempSync(join(tmpdir(), 'reelfiles-desktop-'))
+    t.after(() => rmSync(home, { recursive: true, force: true }))
+    const executablePath = resolve('release/ReelFiles-darwin-arm64/ReelFiles.app/Contents/MacOS/ReelFiles')
+    const desktop = await _electron.launch({
+      executablePath,
+      args: [
+        '--user-data-dir=' + join(home, 'data'),
+        '--disable-background-networking',
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      ],
+      env: { ...process.env, HOME: home, USERPROFILE: home, PORT: '0', CAST_ORIGIN: '' },
+      timeout: 60000,
+    })
+    try {
+      const page = await desktop.firstWindow()
+      page.setDefaultTimeout(6000)
+      await page.getByRole('button', { name: 'App updates' }).click()
+      await page.getByText('Installed version · ReelFiles ' + pkg.version).waitFor()
+      const status = await page.evaluate(() => window.reelUpdates.status())
+      assert.equal(status.supported, true)
+      assert.equal(status.saved, false)
+      await page.keyboard.press('Escape')
+      await page.route('**/api/titles', (r) =>
+        r.fulfill({
+          json: [
+            { name: 'Dune', id: 'tt1160419', type: 'movie' },
+            { name: 'Dune Part Two', id: 'tt15239678', type: 'movie' },
+          ],
+        }),
+      )
+      const field = page.getByRole('textbox', { name: 'Search', exact: true })
+      await field.fill('Dune')
+      await field.press('Enter')
+      await page.locator('.results .pick').first().click()
+      await page.getByRole('heading', { name: 'Dune', exact: true }).waitFor()
+      await page.keyboard.press('Meta+[')
+      await page.getByText('Dune Part Two').waitFor()
+      await page.getByRole('button', { name: 'Forward' }).click()
+      await page.getByRole('heading', { name: 'Dune', exact: true }).waitFor()
+      for (const width of [1380, 1120, 980, 768, 480]) {
+        await desktop.evaluate(
+          ({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 760),
+          width,
+        )
+        await page.waitForFunction((w) => window.innerWidth === w, width)
+        assert(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+          'Overflow at ' + width,
+        )
+      }
+    } finally {
+      await desktop.close()
+    }
+  },
+)
+
+test(
+  'portable launcher starts and acknowledges the packaged version',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const home = mkdtempSync(join(tmpdir(), 'reelfiles-portable-'))
+    t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }))
+    const stage = mkdtempSync(join(home, '.reelfiles-update-'))
+    const target = join(home, 'ReelFiles.exe')
+    const marker = join(stage, 'ready')
+    copyFileSync(resolve('release/ReelFiles-Portable-x64.exe'), target)
+    writeFileSync(join(stage, 'Previous.exe'), 'backup')
+    const launcher = spawn(target, [], {
+      env: {
+        ...process.env,
+        PORT: '0',
+        CAST_ORIGIN: '',
+        USERPROFILE: home,
+        TEMP: home,
+        TMP: home,
+        APPDATA: home,
+        LOCALAPPDATA: home,
+        RF_STAGE: stage,
+        RF_VERSION: pkg.version,
+        RF_TARGET: target,
+      },
+    })
+    try {
+      for (let i = 0; i < 360 && launcher.exitCode === null && !existsSync(marker); i++) await delay(250)
+      assert.equal(readFileSync(marker, 'utf8'), pkg.version)
+    } finally {
+      if (launcher.exitCode === null && launcher.pid)
+        execFileSync('taskkill', ['/PID', String(launcher.pid), '/T', '/F'])
+    }
+  },
+)

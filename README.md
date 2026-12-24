@@ -123,13 +123,13 @@ For development, install Node.js 24.13 or later with npm and run `npm ci` in the
 - `npm run package:win` builds the single-file Windows x64 app at `release/ReelFiles-Portable-x64.exe`. The build machine needs [NSIS 3](https://nsis.sourceforge.io/) with `makensis` on the PATH. You can cross-build it from macOS.
 - `npm start` builds and serves the [browser version](http://127.0.0.1:4377). Press Ctrl+C to stop it. Both launch modes bind to 127.0.0.1 and accept a `PORT` environment variable.
 - `npm run check` checks formatting, runs tests and builds the client.
-- Install a test browser with `npx playwright-core install chromium --only-shell`, then use `npm run test:ui` for the local provider scenarios.
+- Install a test browser with `npx playwright-core install chromium --only-shell`, then use `npm run test:ui` for the local provider scenarios. After packaging, `node --test test/desktop.e2e.js` starts the native artifact for this OS with a temporary profile.
 
 ## Release builds
 
 Pushing a branch named `release/v1.2.3` builds version `1.2.3` in GitHub Actions. Choose a higher three-part version for each new release. Each component must be between 0 and 65535 with no leading zeroes. The workflow sets the version in the build workspace only. Pushes to `main` and tags do not start a build.
 
-Both jobs must succeed before the workflow prepares a private draft on GitHub. It uses Apple silicon and Windows x64 runners and produces **ReelFiles-macOS-arm64.zip**, **ReelFiles-Portable-x64.exe** and **SHA256SUMS.txt**. The Mac build has an ad hoc signature and no notarization. The Windows executable is unsigned. Both systems may warn on first launch.
+Both jobs must succeed before the workflow prepares a private draft on GitHub. It uses Apple silicon and Windows x64 runners and produces **ReelFiles-macOS-arm64.zip**, **ReelFiles-Portable-x64.exe** and **SHA256SUMS.txt**. The workflow runs the server, UI and packaged startup tests on both operating systems. The Mac build has an ad hoc signature and no notarization. The Windows executable is unsigned. Both systems may warn on first launch.
 
 Review the draft and test both downloads before publishing it as the latest stable release. Pushing another commit to the same release branch refreshes the draft. Once the tag exists or the release is published, choose a new version.
 
