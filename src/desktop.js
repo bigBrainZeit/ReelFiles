@@ -79,7 +79,6 @@ async function openReelFiles() {
     app,
     window,
     dialog,
-    safeStorage,
     server,
     platform: process.platform + '-' + process.arch,
   })
@@ -95,14 +94,14 @@ async function openReelFiles() {
     }
   }
   app.on('before-quit', preventClose)
-  ipcMain.handle('reelfiles:update', async (event, ...args) => {
+  ipcMain.handle('reelfiles:update', async (event, action) => {
     if (
       event.sender !== contents ||
       event.senderFrame !== contents.mainFrame ||
       event.senderFrame.url !== url + '/'
     )
       throw new Error('Updates are available from the ReelFiles desktop window only.')
-    if (args[0] === 'ready') {
+    if (action === 'ready') {
       if (acknowledge) {
         const ready = acknowledge
         acknowledge = null
@@ -114,7 +113,7 @@ async function openReelFiles() {
       }
       return
     }
-    return updater.handle(...args)
+    return updater.handle(action)
   })
   contents.setWindowOpenHandler(({ url: target }) => {
     const link = URL.parse(target)

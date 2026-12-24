@@ -30,11 +30,13 @@ test(
       page.setDefaultTimeout(6000)
       await page.getByRole('heading', { name: 'Find files' }).waitFor()
       assert.equal(await page.locator('.poster, .backdrop, .workspace').count(), 0)
-      await page.getByRole('button', { name: 'App updates' }).click()
+      await page.getByRole('button', { name: /App updates|Update available/ }).click()
       await page.getByText('Installed version · ReelFiles ' + pkg.version).waitFor()
       const status = await page.evaluate(() => window.reelUpdates.status())
       assert.equal(status.supported, true)
-      assert.equal(status.saved, false)
+      assert.equal(status.legacyToken, false)
+      assert.equal(await page.getByLabel('GitHub token').count(), 0)
+      assert.equal(await page.getByLabel('Check for updates on startup').isChecked(), true)
       await page.keyboard.press('Escape')
       await page.route('**/api/title', (r) =>
         r.fulfill({

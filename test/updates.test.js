@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { downloadUpdate, latest, selectUpdate } from '../src/releases.js'
@@ -46,13 +46,13 @@ test('only newer stable versions with one matching uploaded package are offered'
     assert.throws(() => selectUpdate({ ...release, assets }, '0.1.0', mac), /unique|size/)
 })
 
-test('a private repo without releases is distinct from an inaccessible repo', async () => {
+test('a public repo without releases is distinct from an inaccessible repo', async () => {
   const missing = () => new Response(null, { status: 404 })
-  await assert.rejects(latest('token', '0.1.0', mac, missing), /GitHub access/)
+  await assert.rejects(latest('0.1.0', mac, missing), /public releases/)
   const paths = []
-  const result = await latest('token', '0.1.0', mac, (url, opts) => {
+  const result = await latest('0.1.0', mac, (url, opts) => {
     paths.push(new URL(url).pathname)
-    assert.equal(opts.headers.Authorization, 'Bearer token')
+    assert.equal(new Headers(opts.headers).has('Authorization'), false)
     return paths.length === 1 ? missing() : Response.json([])
   })
   assert.equal(result.status, 'unreleased')
@@ -60,33 +60,62 @@ test('a private repo without releases is distinct from an inaccessible repo', as
     '/repos/bigBrainZeit/ReelFiles/releases/latest',
     '/repos/bigBrainZeit/ReelFiles/releases',
   ])
-  assert.deepEqual(await latest('token', '0.1.0', mac, () => Response.json(release)), {
+  assert.deepEqual(await latest('0.1.0', mac, () => Response.json(release)), {
     status: 'available',
     update,
   })
 })
 
-test('download uses a fixed asset endpoint and strips credentials at the GitHub redirect', async (t) => {
+test('the first installed release can check, then fetch the next stable build on each platform', async (t) => {
+  for (const [platform, expected] of [
+    [mac, asset],
+    ['win32-x64', windows],
+  ]) {
+    const dir = temporary(t)
+    let published = { ...release, tag_name: 'v0.1.0' }
+    const request = async (url, options) => {
+      assert.equal(new Headers(options.headers).has('Authorization'), false)
+      assert.equal(new URL(url).origin, 'https://api.github.com')
+      if (url.endsWith('/releases/latest')) return Response.json(published)
+      assert.equal(url, 'https://api.github.com/repos/bigBrainZeit/ReelFiles/releases/assets/' + expected.id)
+      return new Response(bytes)
+    }
+    const check = () => latest('0.1.0', platform, request)
+    assert.deepEqual(await check(), { status: 'current' })
+    published = { ...release, prerelease: true }
+    assert.deepEqual(await check(), { status: 'current' })
+    published = release
+    const result = await check()
+    assert.equal(result.status, 'available')
+    assert.equal(result.update.name, expected.name)
+    const path = join(dir, result.update.name)
+    await downloadUpdate(result.update, path, request)
+    assert.deepEqual(readFileSync(path), bytes)
+  }
+})
+
+test('anonymous downloads use the fixed GitHub endpoint and only follow trusted redirects', async (t) => {
   const file = join(temporary(t), 'download')
   const target = 'https://release-assets.githubusercontent.com/package'
-  await downloadUpdate('token', update, file, (url, options) => {
+  await downloadUpdate(update, file, (url, options) => {
     if (String(url) === target) {
       assert.equal(options.headers, undefined)
       assert.equal(options.redirect, 'error')
       return new Response(bytes)
     }
     assert.equal(url, 'https://api.github.com/repos/bigBrainZeit/ReelFiles/releases/assets/12')
-    assert.equal(options.headers.Authorization, 'Bearer token')
+    assert.equal(new Headers(options.headers).has('Authorization'), false)
+    assert.equal(options.headers.Accept, 'application/octet-stream')
     assert.equal(options.redirect, 'manual')
     return Response.redirect(target, 302)
   })
   assert.deepEqual(readFileSync(file), bytes)
   await assert.rejects(
-    downloadUpdate('token', update, file, () => Response.redirect('https://example.com/asset', 302)),
+    downloadUpdate(update, file, () => Response.redirect('https://example.com/asset', 302)),
     /Unexpected/,
   )
   await assert.rejects(
-    downloadUpdate('token', update, file, () => new Response(bytes)),
+    downloadUpdate(update, file, () => new Response(bytes)),
     { code: 'EEXIST' },
   )
 })
@@ -95,7 +124,7 @@ test('truncated, oversized or corrupted downloads fail verification', async (t) 
   const dir = temporary(t)
   for (const data of [bytes.subarray(1), Buffer.alloc(bytes.length + 1), Buffer.alloc(bytes.length)]) {
     await assert.rejects(
-      downloadUpdate('token', update, join(dir, String(data.length)), () => new Response(data)),
+      downloadUpdate(update, join(dir, String(data.length)), () => new Response(data)),
       /verification|exceeded/,
     )
   }
@@ -128,14 +157,6 @@ function fixture(t) {
       platform: mac,
       executable: join(dir, 'ReelFiles.app', 'Contents', 'MacOS', 'ReelFiles'),
       server: { testingTorrent: () => mock.live },
-      safeStorage: {
-        isAsyncEncryptionAvailable: async () => !mock.unavailable,
-        encryptStringAsync: async () => Buffer.from('encrypted'),
-        decryptStringAsync: async (data) => {
-          assert.equal(data.toString(), 'encrypted')
-          return { result: 'private-value' }
-        },
-      },
       dialog: {
         showMessageBox: async (_window, options) => {
           assert.equal(options.defaultId, 0)
@@ -143,12 +164,15 @@ function fixture(t) {
           return { response: mock.confirm }
         },
       },
-      check: async (token) => {
-        assert.equal(token, 'private-value')
+      check: async (installed, platform) => {
+        assert.equal(installed, '0.1.0')
+        assert.equal(platform, mac)
         events.push('check')
         return { status: 'available', update: mock.update }
       },
-      prepare: async () => {
+      prepare: async (asset, platform) => {
+        assert.deepEqual(asset, update)
+        assert.equal(platform, mac)
         events.push('prepare')
         if (mock.startLive) mock.live = true
         return () => events.push('cancel')
@@ -157,28 +181,36 @@ function fixture(t) {
   return Object.assign(mock, { create, ...create() })
 }
 
-test('one-time checks stay in memory, encrypted opt-in survives reopen, forget clears the offer', async (t) => {
+test('checks need no token and only remove legacy credentials on request', async (t) => {
   const f = fixture(t)
   assert.match((await f.handle('install')).error, /Check for updates/)
-  const info = await f.handle('check', 'private-value', false)
-  assert.equal(info.available, update.version)
-  assert.doesNotMatch(JSON.stringify(info), /private-value/)
+  assert.equal((await f.handle('check')).available, update.version)
   assert.deepEqual(readdirSync(f.dir), [])
-  f.unavailable = true
-  assert.match((await f.handle('check', 'private-value', true)).error, /unavailable/)
-  assert.deepEqual(readdirSync(f.dir), [])
-  f.unavailable = false
-  assert.equal((await f.handle('check', 'private-value', true)).saved, true)
+  assert.equal((await f.handle('dismiss')).available, undefined)
+  assert.match((await f.handle('install')).error, /Check for updates/)
+  const path = join(f.dir, 'github-update-token.bin')
+  writeFileSync(path, 'old encrypted credentials')
+  writeFileSync(path + '.tmp', 'partial')
   const reopened = f.create()
+  assert.equal((await reopened.handle('status')).legacyToken, true)
   assert.equal((await reopened.handle('check')).available, update.version)
-  assert.equal((await reopened.handle('forget')).saved, false)
+  assert.equal(readFileSync(path, 'utf8'), 'old encrypted credentials')
+  assert.equal((await reopened.handle('forget')).legacyToken, false)
   assert.deepEqual(readdirSync(f.dir), [])
-  assert.match((await reopened.handle('install')).error, /Check for updates/)
+  assert.equal((await reopened.handle('status')).available, update.version)
+})
+
+test('anonymous update checks distinguish rate limiting from no published release', async () => {
+  for (const status of [403, 429])
+    await assert.rejects(
+      latest('0.1.0', mac, () => new Response(null, { status })),
+      /try again later/i,
+    )
 })
 
 test('confirmation and a matching second check precede any installation', async (t) => {
   const f = fixture(t)
-  await f.handle('check', 'private-value')
+  await f.handle('check')
   await f.handle('install')
   assert.deepEqual(f.events, ['check', 'confirm'])
   f.confirm = 1
@@ -187,7 +219,7 @@ test('confirmation and a matching second check precede any installation', async 
   assert.deepEqual(f.events, ['check', 'confirm', 'confirm', 'check'])
   assert.match((await f.handle('install')).error, /Check for updates/)
   f.update = update
-  await f.handle('check', 'private-value')
+  await f.handle('check')
   const installing = f.handle('install')
   assert.match((await f.handle('install')).error, /already in progress/)
   await installing
@@ -199,7 +231,7 @@ test('a live torrent test blocks installation even when it starts during prepara
   const f = fixture(t)
   f.live = true
   f.confirm = 1
-  await f.handle('check', 'private-value')
+  await f.handle('check')
   assert.match((await f.handle('install')).error, /live test/)
   assert.deepEqual(f.events, ['check'])
   f.live = false

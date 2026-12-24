@@ -3,18 +3,26 @@ import { ArrowDownToLine } from 'lucide-react'
 import { Modal, ErrorNote, Spin, size } from './common.jsx'
 
 const updates = window.reelUpdates
+const startupKey = 'reelfiles.checkUpdates'
 
 export function Updates() {
   const [open, setOpen] = useState(false)
   const [info, setInfo] = useState({})
   const [busy, setBusy] = useState('')
+  const [automatic, setAutomatic] = useState(() => {
+    try {
+      return localStorage.getItem(startupKey) !== 'off'
+    } catch {
+      return true
+    }
+  })
 
-  async function run(action, ...args) {
+  async function run(action) {
     setBusy(action)
     try {
-      const result = await updates[action](...args)
+      const result = await updates[action]()
       setInfo(result)
-      if (action === 'status' && result.saved && result.supported) await run('check')
+      if (action === 'status' && result.supported && automatic) await run('check')
     } catch {
       setInfo((previous) => ({
         ...previous,
@@ -29,11 +37,13 @@ export function Updates() {
     run('status')
   }, [])
 
-  function check(event) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    event.currentTarget.reset()
-    run('check', form.get('token'), form.has('remember'))
+  function changeStartup(enabled) {
+    try {
+      localStorage.setItem(startupKey, enabled ? 'on' : 'off')
+      setAutomatic(enabled)
+    } catch {
+      setInfo((previous) => ({ ...previous, error: 'Could not save your update preference.' }))
+    }
   }
 
   const title = info.available ? 'Update available · ReelFiles ' + info.available : 'App updates'
@@ -53,6 +63,12 @@ export function Updates() {
           {info.supported === false && (
             <p>Updates are available in the packaged Apple silicon and portable Windows x64 apps.</p>
           )}
+          {info.supported && (
+            <label className="check">
+              <input type="checkbox" checked={automatic} onChange={(e) => changeStartup(e.target.checked)} />
+              Check for updates on startup
+            </label>
+          )}
           <ErrorNote message={info.error} />
           {busy && (
             <p className="hint" role="status">
@@ -70,48 +86,27 @@ export function Updates() {
                 ReelFiles {info.available} · {size(info.size)}
               </h3>
               <p>Finish any downloads or playback before restarting.</p>
-              <button disabled={!!busy} className="primary" onClick={() => run('install')}>
-                <ArrowDownToLine />
-                Install and restart
-              </button>
+              <div className="wrap">
+                <button disabled={!!busy} className="primary" onClick={() => run('install')}>
+                  <ArrowDownToLine />
+                  Install and restart
+                </button>
+                <button disabled={!!busy} onClick={() => run('dismiss')}>
+                  Dismiss update
+                </button>
+              </div>
             </div>
           )}
-          {info.supported && !info.saved && !info.available && (
-            <form className="card" onSubmit={check}>
-              <p>
-                To check private releases, use a fine-grained GitHub token limited to bigBrainZeit/ReelFiles
-                with read-only Contents access.
-              </p>
-              <input
-                aria-label="GitHub token"
-                name="token"
-                type="password"
-                autoComplete="off"
-                placeholder="GitHub token"
-                required
-                disabled={!!busy}
-              />
-              <label className="check">
-                <input name="remember" type="checkbox" disabled={!!busy} />
-                Remember with OS encryption and check on startup
-              </label>
-              <button className="primary" disabled={!!busy}>
-                Check for updates
-              </button>
-            </form>
+          {info.supported && (
+            <button disabled={!!busy} onClick={() => run('check')}>
+              Check for updates
+            </button>
           )}
-          {info.saved && (
-            <p>ReelFiles checks private releases at startup using your encrypted GitHub token.</p>
-          )}
-          {(info.saved || info.available) && (
-            <div className="wrap">
-              {info.saved && (
-                <button disabled={!!busy} onClick={() => run('check')}>
-                  Check for updates
-                </button>
-              )}
+          {info.legacyToken && (
+            <div className="card">
+              <p>ReelFiles no longer uses the GitHub token saved by an earlier version.</p>
               <button disabled={!!busy} onClick={() => run('forget')}>
-                {info.saved ? 'Forget token' : 'Dismiss update'}
+                Remove saved token
               </button>
             </div>
           )}

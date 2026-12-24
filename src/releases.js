@@ -44,12 +44,11 @@ export function selectUpdate(release, installed, platform) {
   return { version: tag.slice(1), id, name, size, digest }
 }
 
-async function github(request, path, token, signal, binary = false) {
+async function github(request, path, signal, binary = false) {
   const response = await request(repo + path, {
     redirect: 'manual',
     signal,
     headers: {
-      Authorization: 'Bearer ' + token,
       Accept: binary ? 'application/octet-stream' : 'application/vnd.github+json',
       'User-Agent': 'ReelFiles',
       'X-GitHub-Api-Version': '2026-03-10',
@@ -73,19 +72,17 @@ async function github(request, path, token, signal, binary = false) {
     await download.body?.cancel()
     throw new Problem('GitHub could not deliver the update. Check again.')
   }
-  if ([401, 403, 404].includes(response.status))
-    throw new Problem(
-      'Check GitHub access to bigBrainZeit/ReelFiles and Contents read permission, or try again later.',
-    )
+  if ([401, 403, 404, 429].includes(response.status))
+    throw new Problem('GitHub could not serve public releases. Please try again later.')
   throw new Problem('GitHub returned HTTP ' + response.status + '. Try again later.')
 }
 
-export async function latest(token, installed, platform, request = fetch) {
+export async function latest(installed, platform, request = fetch) {
   const signal = AbortSignal.timeout(20000)
-  const response = await github(request, '/releases/latest', token, signal)
+  const response = await github(request, '/releases/latest', signal)
   if (!response) {
-    // A private repository also returns 404 for an account without access.
-    const list = await github(request, '/releases?per_page=1', token, signal)
+    // A missing or inaccessible repository also returns 404.
+    const list = await github(request, '/releases?per_page=1', signal)
     await list.body?.cancel()
     return { status: 'unreleased' }
   }
@@ -93,9 +90,9 @@ export async function latest(token, installed, platform, request = fetch) {
   return update ? { status: 'available', update } : { status: 'current' }
 }
 
-export async function downloadUpdate(token, update, destination, request = fetch) {
+export async function downloadUpdate(update, destination, request = fetch) {
   const signal = AbortSignal.timeout(10 * 60 * 1000)
-  const response = await github(request, '/releases/assets/' + update.id, token, signal, true)
+  const response = await github(request, '/releases/assets/' + update.id, signal, true)
   const hash = createHash('sha256')
   let size = 0
   await pipeline(

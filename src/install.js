@@ -187,7 +187,7 @@ function startHelper(mac, target, stage, next, version) {
   })
 }
 
-export async function prepareUpdate(token, update, platform, target) {
+export async function prepareUpdate(update, platform, target) {
   const mac = platform === 'darwin-arm64'
   let stage
   try {
@@ -195,7 +195,7 @@ export async function prepareUpdate(token, update, platform, target) {
     if (mac ? !current.isDirectory() : !current.isFile()) throw new Problem('Cannot replace this location.')
     stage = await mkdtemp(join(dirname(target), '.reelfiles-update-'))
     const archive = join(stage, update.name)
-    await downloadUpdate(token, update, archive)
+    await downloadUpdate(update, archive)
     const next = mac ? await unpackMac(archive, stage, update.version) : archive
     const helper = await startHelper(mac, target, stage, next, update.version)
     return async () => {

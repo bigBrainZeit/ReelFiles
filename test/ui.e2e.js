@@ -257,6 +257,47 @@ async function start(t, { files, provider, streams, transferFiles } = {}) {
   }
 }
 
+test('a desktop release checks GitHub without credentials on first launch and leaves installation to the user', async (t) => {
+  const app = await listen(t, createApp())
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 480, height: 620 } })
+  page.setDefaultTimeout(5000)
+  await page.route('https://**', (r) => r.abort())
+  await page.addInitScript(() => {
+    const calls = (window.updateCalls = [])
+    const info = { supported: true, installed: '0.1.0' }
+    window.reelUpdates = {
+      status: () => info,
+      ready: () => {},
+      check: (...args) => {
+        calls.push(args.length ? 'unexpected credentials' : 'check')
+        return { ...info, status: 'available', available: '0.1.1', size: 1024 }
+      },
+      install: () => {
+        calls.push('install')
+        return info
+      },
+    }
+  })
+  await page.goto(app)
+  await page.getByRole('button', { name: /Update available.*0\.1\.1/ }).click()
+  assert.deepEqual(await page.evaluate(() => window.updateCalls), ['check'])
+  assert.equal(await page.getByLabel('GitHub token').count(), 0)
+  await page.getByRole('button', { name: 'Install and restart' }).click()
+  assert.deepEqual(await page.evaluate(() => window.updateCalls), ['check', 'install'])
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  assert.deepEqual(await page.evaluate(() => window.updateCalls), ['check', 'install', 'check'])
+  await page.getByLabel('Check for updates on startup').uncheck()
+  await page.reload()
+  await page.getByRole('button', { name: 'App updates' }).click()
+  assert.equal(await page.getByLabel('Check for updates on startup').isChecked(), false)
+  assert.deepEqual(await page.evaluate(() => window.updateCalls), [])
+  await page.getByRole('button', { name: 'Check for updates', exact: true }).click()
+  await page.getByRole('button', { name: 'Install and restart' }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.updateCalls), ['check'])
+})
+
 test('the offline comparison is interactive and stays out of the production app', async (t) => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'reelfiles-demo-'))
   const file = join(dir.path, 'ReelFiles.html')
