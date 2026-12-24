@@ -85,6 +85,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
     casts = new Map(),
     archives = new Map(),
     transfers = new Map()
+  const health = new Map()
   let library, recentGrab
   function invalidate(id) {
     library = null
@@ -139,6 +140,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         label,
         enabled,
         streamTypes,
+        health: health.get(id),
         catalogs: catalogs?.map(({ type, name, paging, genres, genreRequired }) => ({
           type,
           name,
@@ -192,6 +194,19 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         if (sources.some((s) => s.address === added.address))
           throw new Problem('That source is already connected.')
         await change({ sources: [...sources, added] })
+        health.set(added.id, { ok: true, at: Date.now() })
+        return state()
+      }
+      case 'test-source': {
+        if (!source) throw new Problem('Source missing.')
+        try {
+          const checked = await connectSource(source)
+          if (checked.kind !== source.kind || (source.catalogs?.length && !checked.catalogs?.length))
+            throw new Problem('This source changed its supported content. Reconnect it.')
+          health.set(source.id, { ok: true, at: Date.now() })
+        } catch (e) {
+          health.set(source.id, { ok: false, error: reason(e), at: Date.now() })
+        }
         return state()
       }
       case 'toggle':
@@ -204,6 +219,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
               : sources.map((s) => (s === source ? { ...s, enabled: !s.enabled } : s)),
         })
         if (route === 'remove') {
+          health.delete(source.id)
           forget(source.id)
         }
         return state()

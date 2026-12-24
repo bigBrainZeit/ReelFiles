@@ -16,7 +16,7 @@ import {
 import { api, ErrorNote, Spin, CopyButton, Modal } from './common.jsx'
 import { formatter } from './formatter.js'
 
-function QuickAdd({ state, initialGroup, openCatalog, adding, busy, change }) {
+function QuickAdd({ attempts, state, initialGroup, openCatalog, adding, busy, change }) {
   const [group, setGroup] = useState(initialGroup)
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState(false)
@@ -67,7 +67,15 @@ function QuickAdd({ state, initialGroup, openCatalog, adding, busy, change }) {
         {visible.map((p) => {
           const source = state.sources.find((s) => s.id === p.sourceId)
           const browse = source?.enabled && source.catalogs?.length > 0
-          const label = !source ? 'Add' : !source.enabled ? 'Enable' : browse ? 'Browse' : 'Added'
+          const label = !source
+            ? attempts[p.name]
+              ? 'Retry'
+              : 'Add'
+            : !source.enabled
+              ? 'Enable'
+              : browse
+                ? 'Browse'
+                : 'Added'
           return (
             <button
               type="button"
@@ -95,6 +103,7 @@ function QuickAdd({ state, initialGroup, openCatalog, adding, busy, change }) {
                       : 'Catalog'}
                 </small>
               </span>
+              {!source && attempts[p.name] && <small className="error">{attempts[p.name]}</small>}
               <span className="good">
                 {adding === p.name ? (
                   <Spin />
@@ -183,19 +192,22 @@ function SavedInspections() {
 }
 
 export function Connections({ state, setState, back, casts = false, initialGroup, openCatalog }) {
+  const [attempts, setAttempts] = useState({})
   const [adding, setAdding] = useState('')
   const [kind, select] = useState('addon'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
-  async function change(route, body, form) {
+  async function change(route, body = {}, form) {
     setAdding(body.preset || '')
     setBusy(true)
     setError('')
     try {
       setState(await api(route, body))
       form?.reset()
+      if (body.preset) setAttempts({ ...attempts, [body.preset]: null })
     } catch (e) {
-      setError(e.message)
+      if (body.preset) setAttempts({ ...attempts, [body.preset]: e.message })
+      else setError(e.message)
     } finally {
       setBusy(false)
       setAdding('')
@@ -382,7 +394,7 @@ export function Connections({ state, setState, back, casts = false, initialGroup
         )}
       </details>
       <SavedInspections />
-      <QuickAdd {...{ state, initialGroup, openCatalog, adding, busy, change }} />
+      <QuickAdd {...{ attempts, state, initialGroup, openCatalog, adding, busy, change }} />
       {error && (
         <Modal title="Couldn’t update sources" close={() => setError('')}>
           <ErrorNote message={error} />
@@ -390,7 +402,7 @@ export function Connections({ state, setState, back, casts = false, initialGroup
       )}
       {state.sources.length > 0 && <h2>Connected sources</h2>}
       {state.sources.map((s) => (
-        <div key={s.id} className="entry">
+        <div key={s.id} className="entry wrap">
           <Layers3 />
           <div>
             <b>{s.label}</b>
@@ -403,7 +415,16 @@ export function Connections({ state, setState, back, casts = false, initialGroup
                     ? 'Indexer and catalog'
                     : 'Indexer'}
             </small>
+            {s.health && (
+              <small className={s.health.ok ? 'good' : 'error'}>
+                {s.health.ok ? 'Connection verified' : s.health.error} ·{' '}
+                {new Date(s.health.at).toLocaleTimeString()}
+              </small>
+            )}
           </div>
+          <button type="button" disabled={busy} onClick={() => change('test-source', { id: s.id })}>
+            {s.health?.ok === false ? 'Retry connection' : 'Test connection'}
+          </button>
           {s.enabled && s.catalogs?.length > 0 && (
             <button className="text" disabled={busy} onClick={() => openCatalog(s.id)}>
               Browse {s.catalogs.length} {s.catalogs.length === 1 ? 'list' : 'lists'} <ArrowRight />
