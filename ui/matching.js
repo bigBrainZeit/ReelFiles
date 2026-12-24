@@ -109,6 +109,11 @@ function compare(release, selected, names, info) {
 
 function estimate(row, release, info) {
   if (row.bitrate || !(row.bytes > 0) || release.pack || release.confidence === 'Mismatch') return
+  if (row.pack) {
+    const { bytes, count, kind } = row.pack
+    const indexedOnly = row.fileIdx != null && !kind && !count && !bytes
+    if (!row.exactBytes || (!indexedOnly && !(bytes > row.exactBytes))) return
+  }
   if (row.hasFiles && row.fileIdx == null && (!row.container || !row.exactBytes)) return
   let seconds = row.duration
   let basis = 'file duration'

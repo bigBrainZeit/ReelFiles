@@ -140,14 +140,24 @@ export class Debrid {
   }
   async select(id, ids) {
     const info = await this.info(id)
+    const available = new Set(info.files?.map((f) => f.id))
     if (
       info.status !== 'waiting_files_selection' ||
       !Array.isArray(ids) ||
       !ids.length ||
-      !ids.every((n) => info.files.some((f) => f.id === n))
+      !ids.every((n) => available.has(n))
     )
       throw new Problem('Refresh and select files available in this torrent.')
     await this.request('/torrents/selectFiles/' + id, { files: ids.join(',') })
+  }
+  async saveLink(link) {
+    const host = new URL(link).hostname
+    const domains = await this.request('/hosts/domains')
+    if (!Array.isArray(domains) || !domains.some((domain) => host === domain || host.endsWith('.' + domain)))
+      throw new Problem('Real-Debrid does not list this host. Try a magnet link or torrent hash instead.')
+    const result = await this.request('/unrestrict/link', { link })
+    const links = Array.isArray(result) ? result : [result]
+    if (!links.some((item) => item?.download)) throw new Problem('Real-Debrid did not return a download.')
   }
   async unlock(link) {
     const result = await this.request('/unrestrict/link', { link })

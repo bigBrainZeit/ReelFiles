@@ -432,7 +432,7 @@ function App() {
   function setup() {
     go('Sources')
   }
-  async function act(action, row, video) {
+  async function act(action, row, video, magnet) {
     if (working != null)
       return fail('Another file action is still running. Wait for it to finish and try again.')
     if (action === 'cast' && video === undefined) {
@@ -441,7 +441,12 @@ function App() {
     }
     if (
       action === 'add' &&
-      !confirm('Add this torrent to your Real-Debrid account? You can choose files once metadata is ready.')
+      !confirm(
+        (row.pack
+          ? 'Add the full torrent to Real-Debrid?'
+          : 'Add this torrent to your Real-Debrid account?') +
+          ' You can choose files once metadata is ready.',
+      )
     )
       return
     busy(row.id)
@@ -449,7 +454,12 @@ function App() {
     try {
       const external = action === 'vlc' || action === 'mpv'
       const endpoint = external ? 'player' : action === 'watch' ? 'play' : action
-      const data = await api(endpoint, { id: row.id, video, ...(external && { player: action }) })
+      const data = await api(endpoint, {
+        id: row.id,
+        video,
+        ...(external && { player: action }),
+        ...(magnet && { magnet, confirm: true }),
+      })
       if (latest.current !== route && action !== 'inspect') {
         if (action === 'add') {
           revise((n) => n + 1)
@@ -472,7 +482,7 @@ function App() {
       if (action === 'add') {
         detail(null)
         revise((n) => n + 1)
-        open(data.id, row)
+        open(data.id, magnet ? undefined : row)
         status.check()
       }
       if (action === 'cast') {
@@ -529,9 +539,11 @@ function App() {
                 rows={status.results}
                 status={status}
                 general={title.type === 'general'}
+                series={title.type === 'series'}
                 reload={() => browse(title, null, true)}
                 actions={{
-                  detail: (row) => push({ selected: row, scroll: window.scrollY }),
+                  open,
+                  detail: (row, folder = false) => push({ selected: row, folder, scroll: window.scrollY }),
                   act,
                   inspection,
                   working,
@@ -625,6 +637,7 @@ function App() {
         <Details
           key={selected.id}
           row={selected}
+          folder={route.folder && !chosen}
           star={<StarButton saved={saved} item={bookmark(title, selected)} />}
           desktop={state.desktop}
           inspecting={inspection.active}

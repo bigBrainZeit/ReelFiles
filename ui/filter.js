@@ -2,6 +2,7 @@ import { inRange } from './matching.js'
 
 export const baseFilters = {
   term: '',
+  pack: '',
   subs: '',
   unknown: true,
   full: false,
@@ -64,6 +65,7 @@ export function unknown(row) {
 }
 
 export function matches(row, f) {
+  if (f.pack && !matchesPack(row, f.pack)) return false
   if (!matchesRelease(row, f)) return false
   if (f.verified && row.evidence !== 'inspected') return false
   if (!f.unknown && !f.subs && !f.full && row.evidence === 'unknown') return false
@@ -95,12 +97,20 @@ export function matches(row, f) {
     )
   )
     return false
-  const text = [row.file, row.detail, row.indexer, row.source].join(' ').toLowerCase()
+  const text = [row.file, row.folderName, row.pack?.name, row.detail, row.indexer, row.source]
+    .join(' ')
+    .toLowerCase()
   return f.term
     .trim()
     .toLowerCase()
     .split(/\s+/)
     .every((word) => text.includes(word))
+}
+
+export function matchesPack(row, kind) {
+  if (kind === 'multi') return !!row.pack
+  if (kind === 'videos') return row.pack?.videos > 1
+  return row.pack?.kind === kind
 }
 
 export const defaultSort = { key: 'quality', asc: false }

@@ -1,3 +1,13 @@
+export function isVideo(file) {
+  return /\.(?:mkv|mp4|avi|webm|mov|m4v|ts|m2ts|mpg|mpeg|wmv|flv|vob|ogm|3gp)$/i.test(file)
+}
+
+export function contents(files) {
+  if (!files?.length) return
+  const bytes = files.every((f) => f.bytes > 0) ? files.reduce((total, f) => total + f.bytes, 0) : undefined
+  return { count: files.length, videos: files.filter((f) => isVideo(f.file)).length, bytes }
+}
+
 export function fileKey(row) {
   if (!row.hash) return
   if (row.fileIdx != null) return row.hash + ':' + row.fileIdx

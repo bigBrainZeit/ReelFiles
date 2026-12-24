@@ -97,6 +97,18 @@ ReelFiles uses MediaInfo to read up to 16 MiB per file through HTTP byte ranges.
 
 **File details** uses the add-on’s filename, size, torrent file index and structured release data where present. Inspecting a playable file can reveal its exact dimensions, container, bitrate, duration, frame rate, bit depth and per-track details. **Language hints** and links to external subtitles stay separate from the embedded subtitle filters. Sort by duration or bitrate, or filter by HDR or channels when those values are available.
 
+## Find a collection or a complete series
+
+Search for one movie or episode. Under **Filters → Torrent contents**, choose a filter to narrow the results your sources returned. Choose it again to clear it.
+
+- **Multi-file** includes torrents with several listed files, a file index above zero, a larger parent folder, or a name suggesting a pack. A film plus a subtitle can qualify. **Multiple videos** appears when a file list shows two or more videos, which can include trailers and samples.
+- For a movie such as *The Fellowship of the Ring*, try **Collections** to find likely trilogies, sagas and box sets. The result can still show the individual movie filename. Open it to see the parent name and total size when available.
+- For an episode, **Complete** looks for a full-series label or a season range covering all known regular seasons. **Season packs** finds individual seasons and partial runs. These are clues from release names. Check for missing episodes before downloading.
+
+Click the **folder badge** under a result to see all listed files, including subtitles and extras. The badge shows a video count when available and the file size alongside the folder total when both are known. An ≈ marks an estimate. If the torrent is in your library, the badge opens that transfer. If a source supplied only a hash or a Prowlarr link, the folder offers a separate lookup.
+
+Choose **Add to Real-Debrid** and confirm the parent torrent. Once it is ready for selection, choose **Select videos**, **Select all files** or individual files. Review the count and size, then choose **Start transfer**. In the ready transfer, use **Select visible playable files → Download ZIP** to download the whole selection together. Download on a search result alone gets the individual stream.
+
 ## Check a result before adding it
 
 - **Torrent in library** means the torrent hash matches a transfer in the connected Real-Debrid account. The lookup covers all transfer pages and is reused for up to two minutes. Choose **Refresh library matches** for a fresh check. **View transfer** shows which files were selected and puts a unique matching filename first. A pack may contain more episodes than you selected.
@@ -121,7 +133,8 @@ Favorites and the last 50 distinct searches stay in the local app or browser pro
 
 ## Use a file
 
-- **Add to Real-Debrid** appears when a result has a torrent hash, magnet or a supported Prowlarr torrent link. Confirm the add. If necessary, refresh after metadata arrives, select the exact files and start the transfer. Reopen a transfer in **Library** for progress or to access finished files. ReelFiles never automatically selects an entire pack. A direct URL alone cannot identify a torrent.
+- The cloud button opens **Add to Real-Debrid** options on search results, including playable streams. Results already in your library offer **View transfer**. ReelFiles uses a source's torrent hash, magnet or supported Prowlarr link when available. For AIOStreams, copy the current formatter above to include the hash, folder name and folder size when known.
+- If the source supplied no torrent, paste its magnet or info hash to add one. For HTTPS links, **Save link to RD downloads** checks the host against Real-Debrid's supported domains after confirmation. This sends the full URL, which may contain private tokens, to Real-Debrid for a supported host. It can use traffic and create a download history entry. A saved host link gives access to that link only. It cannot identify a parent torrent.
 - **Library** searches all transfer pages by name, status or hash. Sort the whole list before paging. If an episode is marked **Not selected** in a downloaded transfer, **Add separately** asks to create a new transfer for that torrent. Confirm the individual files in the new transfer. If Real-Debrid reuses the original transfer, try another source. ReelFiles keeps the original.
 - **Watch** lets you choose audio and subtitle tracks the player exposes. It reads supported Matroska text subtitles from the playback stream. Image subtitles, complex styling and some codecs require an external player. With history enabled, ReelFiles remembers up to 100 playback positions locally. Clear history to remove them. The player also provides a local URL for an external player such as VLC. **Download** streams the original bytes with the original filename where available. No transcoding is performed.
 - In desktop file details, **VLC** and **mpv** launch the installed player with a loopback stream. Use a standard installation or put the executable on PATH. Keep ReelFiles running.

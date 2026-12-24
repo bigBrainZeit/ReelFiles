@@ -603,6 +603,45 @@ aside .between svg {
 aside .check {
   margin-top: 14px;
 }
+.pack-filters .chips button {
+  justify-content: space-between;
+  flex: 1 1 154px;
+}
+.pack-filters .chips span {
+  font-variant-numeric: tabular-nums;
+}
+.pack-filters small {
+  display: block;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.pack-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+  margin-top: 6px;
+  color: #c4cfdf;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.pack-label button {
+  gap: 5px;
+  min-height: 25px;
+  border: 0;
+  border-radius: 5px;
+  padding: 4px 7px;
+  background: #1b305b;
+  color: #d3e2ff;
+}
+.pack-label button:hover {
+  background: #29477c;
+}
+.pack-label svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
 .check small {
   margin-left: auto;
   color: #8794a7;
@@ -712,7 +751,7 @@ th:nth-child(4) {
   width: 18%;
 }
 th:last-child {
-  width: 125px;
+  width: 156px;
 }
 td:first-child,
 th:first-child {
@@ -732,10 +771,13 @@ td {
 tbody tr:hover {
   background: #171f2a;
 }
+.result-file {
+  flex: 1;
+  min-width: 0;
+}
 .filename {
   width: 100%;
   justify-content: flex-start;
-  gap: 14px;
   text-align: left;
   color: #ecf0f7;
 }
@@ -1214,9 +1256,6 @@ video {
   th {
     padding-inline: 6px;
   }
-  .filename {
-    gap: 9px;
-  }
   .quality {
     min-width: 48px;
     font-size: 11px;
@@ -1232,7 +1271,10 @@ video {
     padding-inline: 4px;
   }
   th:last-child {
-    width: 110px;
+    width: 130px;
+  }
+  .actions .icon {
+    width: 28px;
   }
   td:last-child {
     padding-left: 0;
@@ -1446,9 +1488,6 @@ video {
     font-size: 10px;
     min-width: 38px;
   }
-  .filename {
-    gap: 8px;
-  }
   .filenamebody small {
     font-size: 11px;
   }
@@ -1492,8 +1531,9 @@ video {
   .actions {
     gap: 0;
   }
-  .actions button {
-    width: 28px;
+  .actions:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, 28px);
   }
   .langs span {
     font-size: 10px;

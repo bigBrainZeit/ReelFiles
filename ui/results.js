@@ -1,4 +1,5 @@
 import { fileKey } from '../src/fileInfo.js'
+import { withPacks } from './packs.js'
 
 const facts = [
   'dimensions',
@@ -38,7 +39,7 @@ function shareFileInfo(row, group) {
   return result
 }
 
-export function enrichResults(rows) {
+export function enrichResults(rows, title) {
   const files = new Map()
   const cache = new Map()
   for (const row of rows) {
@@ -62,11 +63,12 @@ export function enrichResults(rows) {
     if (row.audio.length) group.audio ??= row.audio
     for (const field of facts) if (row[field]) group[field] ??= row[field]
   }
-  return rows.map((row) => {
+  const enriched = rows.map((row) => {
     const result = shareFileInfo(row, files.get(fileKey(row)))
     const report = cache.get(row.hash)
     return report && !report.conflict && row.rdCached == null
       ? { ...result, rdCached: report.rdCached, rdVia: report.source }
       : result
   })
+  return withPacks(enriched, title)
 }

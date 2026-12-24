@@ -11,10 +11,10 @@ export async function api(route, body = {}) {
   if (!res.ok) throw Error(data.error || 'The request failed.')
   return data
 }
-export function size(bytes) {
+export function size(bytes, precision = 1) {
   if (!bytes) return '—'
   const unit = Math.max(0, Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024))))
-  return (bytes / 1024 ** unit).toFixed(unit ? 1 : 0) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][unit]
+  return (bytes / 1024 ** unit).toFixed(unit ? precision : 0) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][unit]
 }
 const names = new Intl.DisplayNames(['en'], { type: 'language' })
 export const lang = (code) => (code ? names.of(code) : 'Unlabelled')

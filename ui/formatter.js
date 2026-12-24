@@ -5,6 +5,8 @@ Audio tracks: {stream.audioTracks::pluck('lang')::join(', ')}
 Info hash: {stream.infoHash}
 Debrid cache: {service.id} {service.cached["Cached"||"Uncached"||"Unknown"]}
 Media filename: {stream.filename}
+Folder name: {stream.folderName}
+Folder bytes: {stream.folderSize}
 File bytes: {stream.size}
 Duration seconds: {stream.duration}
 Bitrate bps: {stream.bitrate}

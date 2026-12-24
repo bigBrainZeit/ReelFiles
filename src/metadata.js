@@ -229,7 +229,15 @@ export function describe(raw, source) {
   const formatted = formattedTracks(detail)
   const subs = tracks(h.subtitleTracks ?? raw.subtitleTracks ?? h.embeddedSubtitles ?? formatted.subs)
   const measured = stremThruInfo(h.media_info || raw.media_info)
-  const fileIdx = raw.fileIdx ?? resolve.fileIdx
+  const fileIdx = raw.fileIdx ?? h.fileIdx ?? resolve.fileIdx ?? stream.fileIdx
+  const folderName = [
+    h.folderName,
+    raw.folderName,
+    raw.torrentName,
+    stream.folderName,
+    stream.torrentName,
+    field('Folder name'),
+  ].find((name) => typeof name === 'string' && name.trim())
   const exactBytes = positive(h.videoSize || raw.size || stream.size || field('File bytes'))
   const audioFormats =
     labels(parsed.audio) ||
@@ -246,6 +254,8 @@ export function describe(raw, source) {
   return {
     file,
     source,
+    folderName: folderName?.trim(),
+    folderBytes: positive(h.folderSize || raw.folderSize || stream.folderSize || field('Folder bytes')),
     fileIdx: Number.isInteger(fileIdx) && fileIdx >= 0 ? fileIdx : undefined,
     exactBytes,
     container: field('Container') || file.match(/\.(mkv|mp4|avi|webm|mov|flac|m4v|ts|m2ts)$/i)?.[1],

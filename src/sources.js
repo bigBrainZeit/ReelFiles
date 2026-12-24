@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { fetch } from 'undici'
 import { cacheHint, infoHash, listedFiles } from './torrents.js'
-import { withFileInfo } from './fileInfo.js'
+import { contents, withFileInfo } from './fileInfo.js'
 import { describe } from './metadata.js'
 import { bytes, endpoint, jsonRequest, Problem } from './http.js'
 import { presets } from './presets.js'
@@ -167,18 +167,51 @@ export function magnetFor(value) {
   if (/^magnet:\?/i.test(hash) && /[?&]xt=urn:btih:([a-f0-9]{40}|[a-z2-7]{32})(&|$)/i.test(hash)) return hash
 }
 
+const skcz = presets.find((p) => p.name === 'SK/CZ Torrents')
+
+function addonFileInfo(raw, source, files) {
+  const row = describe(raw, source.label)
+  // SK/CZ reports the entire torrent in videoSize and rounded MiB in files[].length.
+  if (
+    source.address === skcz?.address &&
+    files.length > 1 &&
+    files.length === raw.files?.length &&
+    row.exactBytes > 0 &&
+    raw.files.every((f) => Number.isFinite(f.length) && f.length >= 0) &&
+    raw.files.some((f) => !Number.isInteger(f.length))
+  ) {
+    const sizes = raw.files.map((f) => Math.round(f.length * 1024 ** 2))
+    const total = sizes.reduce((a, b) => a + b, 0)
+    if (Math.abs(total - row.exactBytes) <= row.exactBytes * 0.01) {
+      files.forEach((f, i) => {
+        f.bytes = 0
+        f.estimatedBytes = sizes[i]
+      })
+      const matches = files.filter((f) => f.file === row.file)
+      row.folderBytes = row.exactBytes
+      row.exactBytes = undefined
+      row.bytes = matches.length === 1 ? matches[0].estimatedBytes : undefined
+    }
+  }
+  return withFileInfo(row, files, 'Add-on media info')
+}
+
 export function entry(raw, source, video) {
   const h = raw.behaviorHints || {}
+  const stream = raw.clientResolve?.stream?.raw || {}
   const url = /^https?:\/\//i.test(raw.url) ? raw.url : undefined
   const displayedHash = String(raw.description || raw.title || '').match(
-    /^Info hash:[ \t]*([a-f0-9]{40})[ \t]*$/im,
+    /^Info hash:[ \t]*([a-f0-9]{40}|[a-z2-7]{32})[ \t]*$/im,
   )?.[1]
   const hashOnly =
     magnetFor(raw.infoHash) ||
     magnetFor(h.infoHash) ||
     magnetFor(raw.clientResolve?.infoHash) ||
+    magnetFor(stream.infoHash) ||
     magnetFor(displayedHash)
-  const supplied = [raw.clientResolve?.magnetUri, raw.magnetUrl, raw.url]
+  const supplied = [raw.clientResolve, raw, h, stream]
+    .flatMap((data) => [data?.magnetUri, data?.magnetUrl, data?.magnet])
+    .concat(raw.url, raw.downloadUrl)
     .map(magnetFor)
     .find((uri) => uri && (!hashOnly || infoHash(uri) === infoHash(hashOnly)))
   const magnet = supplied || hashOnly
@@ -190,17 +223,23 @@ export function entry(raw, source, video) {
       return false
     }
   })
-  const files = listedFiles(raw.files || h.files)
+  const files = listedFiles(raw.files || h.files || stream.files)
+  const direct = !magnet && !grab && url && URL.parse(url)
   const data = {
-    ...withFileInfo(describe(raw, source.label), files, 'Add-on media info'),
+    ...addonFileInfo(raw, source, files),
     hash: infoHash(magnet),
     sourceRef: createHash('sha256').update(source.address).digest('hex'),
     sourceId: source.id,
     rdCached: cacheHint(raw),
     hasFiles: !!files.length,
+    contents: contents(files),
     canGrab: !!grab,
     id: randomUUID(),
     playable: !!url,
+    linkHost:
+      direct?.protocol === 'https:' && !direct.username && !direct.password && !direct.port && !direct.hash
+        ? direct.hostname
+        : undefined,
     addable: !!(magnet || grab),
     video,
     category: raw.categories?.map((c) => c.name).join(', '),

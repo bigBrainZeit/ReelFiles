@@ -106,6 +106,8 @@ test('AIOStreams formatter lines carry distinct dispositions and optional hash w
     'realdebrid',
     'Cached',
     'source.mkv',
+    'Movie Trilogy',
+    '34567',
     '10001',
     '6510',
     '10560000',
@@ -128,6 +130,8 @@ test('AIOStreams formatter lines carry distinct dispositions and optional hash w
   assert.ok(magnet)
   assert.equal(data.rdCached, true)
   assert.equal(data.file, 'source.mkv')
+  assert.equal(data.folderName, 'Movie Trilogy')
+  assert.equal(data.folderBytes, 34567)
   assert.equal(data.bytes, 10001)
   assert.equal(data.duration, 6510)
   assert.equal(data.bitrate, 10560000)

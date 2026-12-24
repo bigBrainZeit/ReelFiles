@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Cloud, RefreshCw, FolderOpen } from 'lucide-react'
 import { enrichResults } from './results.js'
 import { matchFiles } from './matching.js'
-import { withFileInfo } from '../src/fileInfo.js'
+import { contents, withFileInfo } from '../src/fileInfo.js'
 import { api, ErrorNote, Spin, CopyButton, size } from './common.jsx'
 
 export function useAvailability(state, version, rows, pending, title) {
@@ -112,8 +112,17 @@ export function useAvailability(state, version, rows, pending, title) {
     }
   }, [connected, checker, version, hasHashes, lookup])
   const enriched = useMemo(
-    () => enrichResults(rows.map((row) => withFileInfo(row, checker && cache[row.hash]?.files))),
-    [rows, checker, cache],
+    () =>
+      enrichResults(
+        rows.map((row) => {
+          const files = (checker && cache[row.hash]?.files) || (connected && observations[row.hash]?.files)
+          if (!files?.length) return row
+          const listed = row.contents?.count >= files.length ? row.contents : contents(files)
+          return { ...withFileInfo(row, files), contents: listed }
+        }),
+        title,
+      ),
+    [rows, checker, cache, connected, observations, title],
   )
   const matched = useMemo(() => matchFiles(enriched, title), [enriched, title])
   function annotate(row) {
@@ -220,16 +229,38 @@ export function HashButtons({ hash }) {
   )
 }
 
-export function TorrentPreview({ row, replace, open, status }) {
+export function TorrentPreview({ row, replace, open, status, folder = false }) {
   const [files, show] = useState(null)
   const [busy, wait] = useState(false)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState('')
-  const provided = row.report?.files?.length
-    ? row.report.files
-    : row.live?.files?.length
-      ? row.live.files
-      : null
+  const reported = row.report?.files?.length ? row.report.files : row.live?.files
+  const provided =
+    reported?.length && (!row.hasFiles || reported.length >= row.contents?.count) ? reported : null
+  const listingId = row.pack?.listingId
+  useEffect(() => {
+    if (!folder) return
+    if (provided) {
+      show(provided)
+      return
+    }
+    if (!listingId) return
+    let active = true
+    wait(true)
+    api('folder', { id: listingId })
+      .then((list) => {
+        if (active) show(list)
+      })
+      .catch((e) => {
+        if (active) setError(e.message)
+      })
+      .finally(() => {
+        if (active) wait(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [folder, listingId, provided])
   async function preview() {
     const external = !provided && !row.hasFiles && !row.canGrab
     if (
@@ -254,9 +285,10 @@ export function TorrentPreview({ row, replace, open, status }) {
       wait(false)
     }
   }
+  const visible = files?.filter((f) => f.file.toLowerCase().includes(filter.toLowerCase()))
   return (
     <section className="torrent-preview">
-      {!row.transferId && (
+      {!folder && !row.transferId && (
         <>
           {row.match && (
             <button className="text" onClick={() => open(row.match.id)}>
@@ -325,7 +357,15 @@ export function TorrentPreview({ row, replace, open, status }) {
           <ErrorNote message={status.error} />
         </>
       )}
-      <HashButtons hash={row.hash} />
+      {!folder && <HashButtons hash={row.hash} />}
+      {folder && !files?.length && !busy && !error && !listingId && (
+        <p>
+          {row.canGrab || row.hash
+            ? 'The source did not include a file list.'
+            : 'The source supplied no file list or torrent link. You can add a magnet or hash to see the files in Real-Debrid.'}
+        </p>
+      )}
+      {folder && busy && <Spin />}
       {!row.transferId && (row.hash || row.canGrab || row.hasFiles) && !files?.length && (
         <>
           {files && <p>The indexer returned a magnet without a file list.</p>}
@@ -344,7 +384,7 @@ export function TorrentPreview({ row, replace, open, status }) {
       {!!files?.length && (
         <>
           <h4>
-            {files.length} files · {size(files.reduce((sum, f) => sum + f.bytes, 0))}
+            {files.length} files · {size(contents(files).bytes || row.pack?.bytes)}
           </h4>
           <input
             placeholder="Filter torrent contents…"
@@ -352,30 +392,29 @@ export function TorrentPreview({ row, replace, open, status }) {
             onChange={(e) => setFilter(e.target.value)}
           />
           <div className="pack-files">
-            {files
-              .filter((f) => f.file.toLowerCase().includes(filter.toLowerCase()))
-              .map((f, i) => (
-                <div className="between" key={i}>
-                  <span className="break">
-                    {f.file}
-                    {f.media && (
-                      <small>
-                        {[
-                          f.media.dimensions,
-                          f.media.codec,
-                          f.media.hdr,
-                          f.media.audio?.length &&
-                            'Audio ' + f.media.audio.map((t) => t.lang || t.codec || '?').join(', '),
-                          f.media.subs?.length && 'Subs ' + f.media.subs.map((t) => t.lang || '?').join(', '),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </small>
-                    )}
-                  </span>
-                  <small>{size(f.bytes)}</small>
-                </div>
-              ))}
+            {!visible.length && <p>No files match this filter.</p>}
+            {visible.map((f, i) => (
+              <div className="between" key={i}>
+                <span className="break">
+                  {f.file}
+                  {f.media && (
+                    <small>
+                      {[
+                        f.media.dimensions,
+                        f.media.codec,
+                        f.media.hdr,
+                        f.media.audio?.length &&
+                          'Audio ' + f.media.audio.map((t) => t.lang || t.codec || '?').join(', '),
+                        f.media.subs?.length && 'Subs ' + f.media.subs.map((t) => t.lang || '?').join(', '),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </small>
+                  )}
+                </span>
+                <small>{f.estimatedBytes ? '≈' + size(f.estimatedBytes) : size(f.bytes)}</small>
+              </div>
+            ))}
           </div>
         </>
       )}

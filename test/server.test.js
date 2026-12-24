@@ -149,6 +149,16 @@ async function setup(t, settings = {}) {
           })
         case '/private/manifest.json':
           return json({ name: 'Tester', resources: [{ name: 'stream' }] })
+        case '/private/stream/movie/tt0123456.json':
+          return json({
+            streams: [
+              { url: 'https://cdn.host.example/video?ticket=private', filename: 'direct.mp4' },
+              { url: 'https://nothost.example/movie', filename: 'unsupported.mp4' },
+              { url: 'https://host.example/video', infoHash: hash },
+            ],
+          })
+        case '/hosts/domains':
+          return json(['host.example'])
         case '/private/stream/series/tt0903747:1:2.json':
           return json({
             streams: [
@@ -669,13 +679,58 @@ test('Quick Add offers distinct stream and catalog presets without contacting an
   assert.equal(calls.length, 0)
 })
 
+test('direct links require confirmation and a supported host, with a manual magnet fallback', async (t) => {
+  const { call, calls, stream } = await setup(t)
+  const { state, rows } = await stream()
+  const [direct, other, hybrid] = await call('search', {
+    id: state.sources[0].id,
+    video: 'movie/tt0123456',
+    query: 'test',
+  })
+  assert.equal(direct.linkHost, 'cdn.host.example')
+  assert.doesNotMatch(JSON.stringify(direct), /ticket=private/)
+  assert.equal(hybrid.linkHost, undefined)
+  await call('save-link', { id: direct.id, confirm: true }, 400)
+  await call('account', { token: 'private-token' })
+  await call('save-link', { id: direct.id }, 400)
+  await call('save-link', { id: rows[1].id, confirm: true }, 400)
+  await call('save-link', { id: other.id, confirm: true }, 400)
+  await call('save-link', { id: hybrid.id, confirm: true }, 400)
+  assert(!calls.some((c) => c.path === '/unrestrict/link'))
+  assert.deepEqual(
+    await call('save-link', { id: direct.id, confirm: true, url: 'https://nothost.example' }),
+    { saved: true },
+  )
+  const unlocks = calls.filter((c) => c.path === '/unrestrict/link')
+  assert.equal(unlocks.length, 1)
+  assert.equal(
+    new URLSearchParams(unlocks[0].body).get('link'),
+    'https://cdn.host.example/video?ticket=private',
+  )
+  await call('add', { id: other.id, magnet: hash }, 400)
+  await call('add', { id: other.id, magnet: 'https://host.example/movie', confirm: true }, 400)
+  await call('add', { id: hybrid.id, magnet: 'f'.repeat(40), confirm: true }, 400)
+  assert(!calls.some((c) => c.path === '/torrents/addMagnet'))
+  assert.deepEqual(await call('add', { id: other.id, magnet: hash, confirm: true }), { id: 'RD1' })
+  assert.equal(new URLSearchParams(calls.at(-1).body).get('magnet'), 'magnet:?xt=urn:btih:' + hash)
+  await call('add', { id: other.id, magnet: hash, confirm: true })
+  assert.equal(calls.filter((c) => c.path === '/torrents/addMagnet').length, 1)
+  await call('add', { id: other.id, magnet: 'f'.repeat(40), confirm: true })
+  assert.equal(calls.filter((c) => c.path === '/torrents/addMagnet').length, 2)
+})
+
 test('preview a complete Prowlarr torrent or magnet before adding, then reuse the grab', async (t) => {
   const { call, calls, origin } = await setup(t)
   const {
     sources: [{ id }],
   } = await call('source', { kind: 'prowlarr', address: origin, key: 'prowlarr-key' })
   const [pack] = await call('search', { id, query: 'pack' })
+  const before = calls.length
+  assert.deepEqual(await call('folder', { id: pack.id }), [])
+  assert.equal(calls.length, before)
   const preview = await call('preview', { id: pack.id })
+  assert.deepEqual(await call('folder', { id: pack.id }), preview.files)
+  assert.deepEqual(preview.row.contents, { count: 2, videos: 1, bytes: 10 })
   assert.deepEqual(
     preview.files.map((f) => [f.file.replaceAll('\\', '/'), f.bytes]),
     [

@@ -64,13 +64,18 @@ async function listen(t, server) {
   return 'http://127.0.0.1:' + server.address().port
 }
 
-async function start(t, { files, provider } = {}) {
+async function start(t, { files, provider, streams, transferFiles } = {}) {
   const calls = []
+  const selections = []
+  const transfer = transferFiles || [
+    { id: 1, path: 'First.S01E01.mkv' },
+    { id: 2, path: 'Second.S01E02.mkv' },
+  ]
   let failLibrary = false,
-    selected = false
+    selected
   const origin = await listen(
     t,
-    createServer((req, res) => {
+    createServer(async (req, res) => {
       const send = (data) => res.end(JSON.stringify(data))
       calls.push(req.url)
       const path = req.url.split('?')[0]
@@ -106,15 +111,21 @@ async function start(t, { files, provider } = {}) {
         })
       if (path.startsWith('/stream/'))
         return send({
-          streams: [0, 1, 2].map((fileIdx) => ({
-            filename: files?.[fileIdx] || (fileIdx === 2 ? 'Unavailable.mkv' : 'Pack.1080p.mkv'),
-            ...(files && { size: 9300000000 }),
-            fileIdx,
-            infoHash: hash,
-            url:
-              origin +
-              (fileIdx === 2 ? '/bad' : fileIdx === 1 && req.url.includes('tt15239678') ? '/slow' : '/media'),
-          })),
+          streams:
+            streams ||
+            [0, 1, 2].map((fileIdx) => ({
+              filename: files?.[fileIdx] || (fileIdx === 2 ? 'Unavailable.mkv' : 'Pack.1080p.mkv'),
+              ...(files && { size: 9300000000 }),
+              fileIdx,
+              infoHash: hash,
+              url:
+                origin +
+                (fileIdx === 2
+                  ? '/bad'
+                  : fileIdx === 1 && req.url.includes('tt15239678')
+                    ? '/slow'
+                    : '/media'),
+            })),
         })
       if (path === '/slow') {
         res.writeHead(200, { 'Content-Type': 'video/x-matroska' })
@@ -157,18 +168,22 @@ async function start(t, { files, provider } = {}) {
           hash,
           filename: 'Season',
           status: selected ? 'downloaded' : 'waiting_files_selection',
-          files: [
-            { id: 1, path: 'First.S01E01.mkv', selected },
-            { id: 2, path: 'Second.S01E02.mkv', selected },
-          ],
-          links: selected ? ['one', 'two'] : [],
+          files: transfer.map((f) => ({ ...f, selected: selected?.includes(f.id) ? 1 : 0 })),
+          links: selected?.map(String) || [],
         })
       if (path === '/torrents/selectFiles/job-new') {
-        selected = true
+        let body = ''
+        for await (const part of req) body += part
+        selected = new URLSearchParams(body).get('files').split(',').map(Number)
+        selections.push(selected)
         res.writeHead(204)
         return res.end()
       }
-      if (path === '/unrestrict/link') return send({ download: 'https://example.invalid/video' })
+      if (path === '/unrestrict/link') {
+        const link = { download: 'https://example.invalid/video' }
+        return send(streams ? [link] : link)
+      }
+      if (path === '/hosts/domains') return send(['host.example'])
       if (path === '/user') return send({})
       if (path === '/torrents') {
         if (req.url.endsWith('page=1'))
@@ -227,6 +242,7 @@ async function start(t, { files, provider } = {}) {
     click,
     field,
     calls,
+    selections,
     search,
     fail: () => {
       failLibrary = true
@@ -658,6 +674,136 @@ test('returning to Library refreshes external changes and preserves search, sort
   await page.goForward()
   await page.getByText(/downloading · 95%/).waitFor()
   assert.equal(await page.evaluate(() => scrollY), 1200)
+})
+
+test('multi-file and collection filters keep the parent torrent available beside Watch', async (t) => {
+  const { page, search, click, button, calls, selections } = await start(t, {
+    transferFiles: [
+      { id: 2, path: 'Dune.2021.mkv', bytes: 100 },
+      { id: 4, path: 'Dune.Part.Two.2024.mkv', bytes: 200 },
+      { id: 7, path: 'subtitles.srt', bytes: 10 },
+    ],
+    streams: [
+      {
+        filename: 'Dune.2021.mkv',
+        title: 'Dune Collection\nDune.2021.mkv',
+        url: 'https://example.invalid/stream',
+        infoHash: hash,
+        fileIdx: 0,
+        files: [
+          { path: 'Dune.2021.mkv', size: 8 * 2 ** 30 },
+          { path: 'Dune.Part.Two.2024.mkv', size: 12 * 2 ** 30 },
+          { path: 'subtitles.srt', size: 10 },
+        ],
+      },
+      { filename: 'Other.mkv', infoHash: 'b'.repeat(40), fileIdx: 1 },
+      { filename: 'Dune.2021.2160p.mkv', infoHash: 'c'.repeat(40) },
+    ],
+  })
+  await click('Sources')
+  await page.getByLabel('Real-Debrid API token').fill('mock')
+  await click('Connect')
+  await page.getByText('Connected', { exact: true }).waitFor()
+  await click('Browse')
+  await search()
+  await click('Multi-file')
+  assert.equal(await page.locator('tbody tr').count(), 2)
+  await click('Multiple videos')
+  assert.equal(await page.locator('tbody tr').count(), 1)
+  await page.getByText('8.00 of 20.00 GiB', { exact: true }).waitFor()
+  await click('Open folder · 2 videos')
+  await page.getByRole('heading', { name: 'Torrent folder' }).waitFor()
+  await page.locator('.pack-files > div').nth(2).waitFor()
+  await page.getByText('subtitles.srt', { exact: true }).waitFor()
+  await page.getByText('Dune.Part.Two.2024.mkv', { exact: true }).waitFor()
+  await page.getByPlaceholder('Filter torrent contents…').fill('missing')
+  await page.getByText('No files match this filter.').waitFor()
+  await click('Close')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  assert.equal(await button('Multiple videos').getAttribute('aria-pressed'), 'true')
+  await click('Multiple videos')
+  assert.equal(await page.locator('tbody tr').count(), 3)
+  await click('Open folder · Multi-file')
+  await button('Preview via iTorrents').waitFor()
+  assert(!calls.some((path) => path.startsWith('/torrents/add')))
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await click('Collections')
+  assert.equal(await page.locator('tbody tr').count(), 1)
+  await button('Watch').waitFor()
+  await click('Refresh files')
+  await page.locator('tbody tr').first().waitFor()
+  assert.equal(await button('Collections').getAttribute('aria-pressed'), 'true')
+  await page.locator('tbody').getByRole('button', { name: 'Add to Real-Debrid' }).click()
+  await click('Show torrent contents')
+  await page.getByPlaceholder('Filter torrent contents…').fill('part.two')
+  assert.equal(await page.locator('.pack-files > div').count(), 1)
+  const add = page.getByRole('dialog').getByRole('button', { name: 'Add to Real-Debrid' })
+  page.once('dialog', (d) => d.dismiss())
+  await add.click()
+  assert(!calls.some((path) => path.startsWith('/torrents/add')))
+  page.once('dialog', (d) => d.accept())
+  await add.click()
+  await click('Select all files')
+  await button('Start transfer (3)').waitFor()
+  await click('Clear selection')
+  assert(await button('Start transfer (0)').isDisabled())
+  await click('Select videos')
+  assert(!calls.some((path) => path.includes('selectFiles')))
+  await click('Start transfer (2)')
+  await page.getByLabel('Select visible playable files (2)').check()
+  await page.getByRole('button', { name: /Download ZIP \(2\)/ }).waitFor()
+  assert.deepEqual(selections, [[2, 4]])
+  assert.equal(calls.filter((path) => path.includes('selectFiles')).length, 1)
+})
+
+test('Complete isolates series runs and direct links offer confirmed host and magnet options', async (t) => {
+  const { page, click, field, calls } = await start(t, {
+    streams: [
+      {
+        filename: 'Breaking.Bad.S01E01.mkv',
+        behaviorHints: { folderName: 'Breaking Bad Complete Series' },
+        url: 'https://host.example/play',
+      },
+      {
+        filename: 'Breaking.Bad.S01E01.mkv',
+        behaviorHints: { folderName: 'Breaking Bad S01 Complete' },
+        infoHash: hash,
+      },
+    ],
+  })
+  await click('Sources')
+  await page.getByLabel('Real-Debrid API token').fill('mock')
+  await click('Connect')
+  await page.getByText('Connected', { exact: true }).waitFor()
+  await click('Browse')
+  await page.getByLabel('Search type').selectOption('series')
+  await field.fill('Breaking')
+  await field.press('Enter')
+  await page.getByText('Breaking Bad', { exact: true }).first().click()
+  await click('1. Pilot')
+  await page.locator('.filename').first().waitFor()
+  await click('Season packs')
+  assert.equal(await page.locator('tbody tr').count(), 1)
+  await page.locator('.pack-label').filter({ hasText: 'Season pack' }).waitFor()
+  await click('Complete')
+  assert.equal(await page.locator('tbody tr').count(), 1)
+  await click('Add to Real-Debrid')
+  await page.getByRole('dialog').getByRole('button', { name: 'Add to Real-Debrid' }).click()
+  await page.getByLabel('Magnet link or info hash').waitFor()
+  page.once('dialog', (d) => d.dismiss())
+  await click('Save link to RD downloads')
+  assert(!calls.includes('/unrestrict/link'))
+  page.once('dialog', (d) => d.accept())
+  await click('Save link to RD downloads')
+  await page.getByText('Saved to Real-Debrid downloads.').waitFor()
+  assert.equal(calls.filter((path) => path === '/unrestrict/link').length, 1)
+  assert(!calls.some((path) => path.includes('addMagnet')))
+  await page.getByLabel('Magnet link or info hash').fill(hash)
+  page.once('dialog', (d) => d.accept())
+  await click('Add torrent')
+  await page.getByRole('button', { name: 'Select all files' }).waitFor()
+  assert.equal(calls.filter((path) => path === '/torrents/addMagnet').length, 1)
 })
 
 test('season-pack cast is confirmed against the chosen episode', async (t) => {

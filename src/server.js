@@ -7,9 +7,10 @@ import { createTitleService } from './titleService.js'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { connectSource, search, getTorrent, videoKey, catalog, catalogTitle } from './sources.js'
+import { connectSource, search, getTorrent, magnetFor, videoKey, catalog, catalogTitle } from './sources.js'
 import { presets } from './presets.js'
 import { describe } from './metadata.js'
+import { contents } from './fileInfo.js'
 import { Debrid, torrentFiles, transfer, fileVideo } from './debrid.js'
 import { checkCache, connectChecker, infoHash, publicPreview, readTorrent } from './torrents.js'
 import { captions } from './captions.js'
@@ -178,7 +179,15 @@ export function createApp({
 
   let operation
   async function api(route, body) {
-    const changesTransfer = ['account', 'add', 'additional', 'select', 'delete', 'live-test'].includes(route)
+    const changesTransfer = [
+      'account',
+      'add',
+      'additional',
+      'select',
+      'delete',
+      'live-test',
+      'save-link',
+    ].includes(route)
     if (operation === 'live-test' && ['matches', 'torrent', 'library'].includes(route))
       throw new Problem('A live test is running. Refresh after cleanup.')
     if (!changesTransfer) return handle(route, body)
@@ -290,6 +299,8 @@ export function createApp({
         const hashes = [...new Set(body.ids.map((id) => get(id).data.hash).filter(Boolean))]
         return checkCache(config.checker, hashes)
       }
+      case 'folder':
+        return get(body.id).files || []
       case 'preview': {
         const item = get(body.id)
         if (!item.files?.length && body.public === true) {
@@ -316,6 +327,7 @@ export function createApp({
         inspections.restore(item)
         item.data.canGrab = false
         item.data.hasFiles = !!item.files?.length
+        item.data.contents = contents(item.files)
         return { row: item.data, files: item.files || [] }
       }
       case 'live-test': {
@@ -360,22 +372,38 @@ export function createApp({
         if (context) transfers.set(id, context)
         return { id }
       }
+      case 'save-link': {
+        const item = get(body.id)
+        const host = item.data.linkHost
+        if (!config.token || body.confirm !== true || !host)
+          throw new Problem('Connect Real-Debrid and confirm sharing a direct link.')
+        await rd().saveLink(item.url)
+        return { saved: true }
+      }
       case 'add': {
         const item = get(body.id)
         if (!config.token) throw new Problem('Connect Real-Debrid first.')
-        if (item.transferId) return { id: item.transferId }
+        const manual = typeof body.magnet === 'string' && magnetFor(body.magnet)
+        if (
+          body.magnet !== undefined &&
+          (!manual || !infoHash(manual) || body.confirm !== true || item.data.addable || item.data.transferId)
+        )
+          throw new Problem('Confirm a valid magnet link or torrent hash for a result without a torrent.')
+        const manualHash = manual ? infoHash(manual) : undefined
+        if (item.transferId && item.manualHash === manualHash) return { id: item.transferId }
         if (item.adding) throw new Problem('Already adding this file.')
         const account = rd()
         item.adding = true
         try {
-          const file = await torrentInput(item)
+          const file = manual || (await torrentInput(item))
           if (account.token !== config.token) throw new Problem('Account changed. Try again.')
           const { id } = await account.add(file)
           if (account.token !== config.token)
             throw new Problem('Account changed. Check the original account for this transfer.')
           library = null
           item.transferId = id
-          if (item.data.video) transfers.set(id, item.data.video)
+          item.manualHash = manualHash
+          if (!manual && item.data.video) transfers.set(id, item.data.video)
           return { id }
         } finally {
           item.adding = false

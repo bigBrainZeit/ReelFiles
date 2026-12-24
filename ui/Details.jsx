@@ -17,6 +17,8 @@ import {
 import { DownloadButton } from './Downloads.jsx'
 import { Bulk, useSelection } from './Bulk.jsx'
 import { HashButtons, TorrentPreview } from './Availability.jsx'
+import { isVideo } from '../src/fileInfo.js'
+import { packDescription } from './packs.js'
 import { api, ErrorNote, Spin, Modal, size, lang, quality } from './common.jsx'
 
 function runtime(seconds) {
@@ -27,6 +29,9 @@ function runtime(seconds) {
 
 function MediaFacts({ row }) {
   const facts = [
+    ['Torrent contents', row.pack && packDescription(row.pack)],
+    ['Torrent name', row.pack?.name || row.folderName],
+    ['Torrent size', row.pack?.bytes && size(row.pack.bytes)],
     ['Title match', row.release && row.release.confidence + ' · ' + row.release.reason],
     ['Release date', row.release?.date],
     [
@@ -121,7 +126,9 @@ function FileInfo({ row, star, preview }) {
             : 'Unknown tracks'}
       </p>
       {star}
-      {(row.addable || row.hash || row.cachedRD != null) && <TorrentPreview row={row} {...preview} />}
+      {(row.addable || row.hash || row.hasFiles || row.cachedRD != null) && (
+        <TorrentPreview row={row} {...preview} />
+      )}
       <h4>Embedded subtitles</h4>
       <div className="chips">
         {trackList(row.subs)}
@@ -149,82 +156,197 @@ function FileInfo({ row, star, preview }) {
         </details>
       )}
       {row.seeders != null && <p>{row.seeders} seeders</p>}
-      {row.playable && !row.addable && !row.fileId && (
+      {row.pack && (
         <p>
-          This source supplied a direct link only. Adding to Real-Debrid separately needs a torrent hash or
-          file.
+          Check the individual files before starting a transfer. A pack can include extras or only part of a
+          collection.
         </p>
       )}
     </div>
   )
 }
 
-export function Details({ row, close, act, setup, connected, working, star, desktop, preview, inspecting }) {
+function DebridOptions({ row, close, add, working }) {
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+  async function save() {
+    if (
+      !confirm(
+        'Send the full link from ' +
+          row.linkHost +
+          ' to Real-Debrid? It may contain private access tokens. This can add a download history entry and use traffic.',
+      )
+    )
+      return
+    setSaving(true)
+    setError('')
+    try {
+      await api('save-link', { id: row.id, confirm: true })
+      setSaved(true)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
-    <Modal title="File details" close={close} locked={preview?.status.testing}>
-      <FileInfo row={row} star={star} preview={preview} />
-      {preview?.status.testing ? (
-        <p>Keep ReelFiles open while the temporary transfer is checked and removed.</p>
-      ) : (
-        <fieldset className="line wrap file-actions" disabled={!!working} aria-label="File actions">
-          {working ? (
-            <p role="status">
-              <Spin /> {working === row.id ? 'Working…' : 'Another file action is in progress…'}
-            </p>
-          ) : (
-            row.playable && (
-              <p>Inspection reads up to 16 MiB. Opening a link can start a provider transfer.</p>
-            )
-          )}
-
-          {row.playable && (
-            <>
-              <button className="primary" onClick={() => act('watch', row)}>
-                <Play />
-                Watch
-              </button>
-              {desktop && (
-                <>
-                  <button onClick={() => act('vlc', row)}>
-                    <ExternalLink />
-                    VLC
-                  </button>
-                  <button onClick={() => act('mpv', row)}>
-                    <ExternalLink />
-                    mpv
-                  </button>
-                </>
-              )}
-              <button onClick={() => act('cast', row)}>
-                <Cast />
-                Cast
-              </button>
-              <DownloadButton rows={[row]} />
-              <button disabled={!!inspecting} onClick={() => act('inspect', row)}>
-                <ScanLine />
-                {row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}
-              </button>
-            </>
-          )}
-          {row.addable && !row.match && (
-            <button
-              disabled={connected && preview.status.checking}
-              onClick={() => (connected ? act('add', row) : setup())}
-            >
-              <CloudDownload />
-              {connected ? 'Add to Real-Debrid' : 'Connect Real-Debrid'}
-            </button>
-          )}
-          {!row.playable && !row.addable && (
+    <Modal title="Add to Real-Debrid" close={close} locked={working || saving}>
+      <h3 className="break">{row.file}</h3>
+      <p>
+        The source did not provide a torrent. Paste its magnet link or info hash to add a transfer and choose
+        the files.
+      </p>
+      <form
+        className="line wrap"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const value = e.currentTarget.elements.magnet.value.trim()
+          if (value) add(value)
+        }}
+      >
+        <input
+          required
+          name="magnet"
+          aria-label="Magnet link or info hash"
+          placeholder="Magnet link or info hash"
+          autoComplete="off"
+          disabled={saving || working}
+        />
+        <button className="primary" disabled={saving || working}>
+          Add torrent
+        </button>
+      </form>
+      {row.linkHost &&
+        (saved ? (
+          <p className="good" role="status">
+            Saved to Real-Debrid downloads.
+          </p>
+        ) : (
+          <>
             <p>
-              {row.protocol === 'usenet'
-                ? 'Usenet results are browse-only.'
-                : 'No direct stream or usable torrent was supplied for this file.'}
+              For a supported host, save just the link from {row.linkHost} to your RD downloads. This does not
+              create a torrent transfer.
             </p>
-          )}
-        </fieldset>
-      )}
+            <button onClick={save} disabled={saving || working}>
+              {saving && <Spin />}Save link to RD downloads
+            </button>
+          </>
+        ))}
+      <ErrorNote message={error} />
     </Modal>
+  )
+}
+
+export function Details({
+  row,
+  close,
+  act,
+  setup,
+  connected,
+  working,
+  star,
+  desktop,
+  preview,
+  inspecting,
+  folder,
+}) {
+  const [options, showOptions] = useState(false)
+  function add() {
+    if (!connected) return setup()
+    if (row.addable) return act('add', row)
+    showOptions(true)
+  }
+  return (
+    <>
+      <Modal
+        title={folder ? 'Torrent folder' : 'File details'}
+        close={close}
+        locked={preview?.status.testing}
+      >
+        {folder ? (
+          <div className="file-info">
+            <h3 className="break">{row.pack?.name || row.folderName || row.file}</h3>
+            <TorrentPreview row={row} {...preview} folder />
+          </div>
+        ) : (
+          <FileInfo row={row} star={star} preview={preview} />
+        )}
+        {preview?.status.testing ? (
+          <p>Keep ReelFiles open while the temporary transfer is checked and removed.</p>
+        ) : (
+          <fieldset className="line wrap file-actions" disabled={!!working} aria-label="File actions">
+            {working ? (
+              <p role="status">
+                <Spin /> {working === row.id ? 'Working…' : 'Another file action is in progress…'}
+              </p>
+            ) : (
+              !folder &&
+              row.playable && (
+                <p>Inspection reads up to 16 MiB. Opening a link can start a provider transfer.</p>
+              )
+            )}
+
+            {!folder && row.playable && (
+              <>
+                <button className="primary" onClick={() => act('watch', row)}>
+                  <Play />
+                  Watch
+                </button>
+                {desktop && (
+                  <>
+                    <button onClick={() => act('vlc', row)}>
+                      <ExternalLink />
+                      VLC
+                    </button>
+                    <button onClick={() => act('mpv', row)}>
+                      <ExternalLink />
+                      mpv
+                    </button>
+                  </>
+                )}
+                <button onClick={() => act('cast', row)}>
+                  <Cast />
+                  Cast
+                </button>
+                <DownloadButton rows={[row]} />
+                <button disabled={!!inspecting} onClick={() => act('inspect', row)}>
+                  <ScanLine />
+                  {row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}
+                </button>
+              </>
+            )}
+            {folder && row.match && (
+              <button onClick={() => preview.open(row.match.id)}>
+                <FolderOpen />
+                View transfer
+              </button>
+            )}
+            {act && !row.transferId && !row.match && (
+              <button disabled={connected && !!row.hash && preview.status.checking} onClick={add}>
+                <CloudDownload />
+                {connected ? 'Add to Real-Debrid' : 'Connect Real-Debrid'}
+              </button>
+            )}
+            {!row.playable && !row.addable && (
+              <p>
+                {row.protocol === 'usenet'
+                  ? 'Real-Debrid needs a torrent instead of a Usenet release.'
+                  : 'No direct stream or usable torrent was supplied for this file.'}
+              </p>
+            )}
+          </fieldset>
+        )}
+      </Modal>
+      {options && (
+        <DebridOptions
+          row={row}
+          working={!!working}
+          close={() => showOptions(false)}
+          add={(magnet) => act('add', row, undefined, magnet)}
+        />
+      )}
+    </>
   )
 }
 
@@ -444,7 +566,8 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
           if (!torrent && target.fileId != null && file.playable) detail(file)
         }
       }
-      choose(checked.filter((n) => next.files.some((f) => f.fileId === n)))
+      const available = new Set(next.files.map((f) => f.fileId))
+      choose(checked.filter((n) => available.has(n)))
       setTorrent(next)
       selection.set([])
     } catch (e) {
@@ -461,6 +584,9 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
     }
   }, [id])
   const selecting = torrent?.status === 'waiting_files_selection'
+  const videos = torrent?.files.filter((f) => isVideo(f.file)) || []
+  const picked = new Set(checked)
+  const bytes = torrent?.files.reduce((sum, f) => sum + (picked.has(f.fileId) ? f.bytes : 0), 0)
   return (
     <Modal title="Real-Debrid files" close={close} locked={busy && !!torrent}>
       <ErrorNote message={error} />
@@ -485,7 +611,41 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
             </p>
           )}
           <Bulk selection={selection} />
-          {selecting && <p>Choose the files you want to transfer. This selection is sent to Real-Debrid.</p>}
+          {selecting && (
+            <>
+              <p>
+                Choose the files to send to Real-Debrid. Review your selection before starting the transfer.
+              </p>
+              <div className="batch wrap">
+                <button
+                  className="text"
+                  disabled={busy}
+                  onClick={() => choose(torrent.files.map((f) => f.fileId))}
+                >
+                  Select all files
+                </button>
+                {!!videos.length && (
+                  <button
+                    className="text"
+                    disabled={busy}
+                    onClick={() => choose(videos.map((f) => f.fileId))}
+                  >
+                    Select videos
+                  </button>
+                )}
+                <button className="text" disabled={busy || !checked.length} onClick={() => choose([])}>
+                  Clear selection
+                </button>
+                <small>
+                  {checked.length} of {torrent.files.length} selected{bytes > 0 && ' · ' + size(bytes)}
+                </small>
+                <button className="primary" disabled={!checked.length || busy} onClick={() => refresh(true)}>
+                  <Check />
+                  Start transfer ({checked.length})
+                </button>
+              </div>
+            </>
+          )}
           {torrent.status === 'downloaded' && !torrent.files.some((f) => f.playable) && (
             <p>The provider did not return one link per selected file. Open this transfer in Real-Debrid.</p>
           )}
@@ -494,7 +654,8 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
               <label className="entry" key={row.id}>
                 <input
                   type="checkbox"
-                  checked={checked.includes(row.fileId)}
+                  disabled={busy}
+                  checked={picked.has(row.fileId)}
                   onChange={(e) =>
                     choose(
                       e.target.checked ? [...checked, row.fileId] : checked.filter((i) => i !== row.fileId),
@@ -537,12 +698,6 @@ export function Torrent({ id, target, close, detail, changed, measured, addition
         <button onClick={() => refresh()} disabled={busy}>
           {busy ? <Spin /> : <RefreshCw />}Refresh
         </button>
-        {selecting && (
-          <button className="primary" disabled={!checked.length || busy} onClick={() => refresh(true)}>
-            <Check />
-            Start transfer ({checked.length})
-          </button>
-        )}
         {torrent && (
           <button className="danger" disabled={busy} onClick={remove}>
             <Trash2 />

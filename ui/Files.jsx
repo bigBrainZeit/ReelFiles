@@ -11,6 +11,8 @@ import {
   Play,
   Ellipsis,
   CloudDownload,
+  Folder,
+  FolderOpen,
   File,
   RefreshCw,
   Plus,
@@ -19,7 +21,8 @@ import {
 } from 'lucide-react'
 import { Bulk, useSelection } from './Bulk.jsx'
 import { AvailabilityBar } from './Availability.jsx'
-import { baseFilters, defaultSort, matches, sorted, unknown } from './filter.js'
+import { baseFilters, defaultSort, matches, matchesPack, sorted, unknown } from './filter.js'
+import { packDescription } from './packs.js'
 import { InspectionBar } from './Inspection.jsx'
 import { lang, quality, variants, size, Spin } from './common.jsx'
 import './matching.css'
@@ -96,7 +99,50 @@ function ReleaseFilters({ rows, f, field, tick }) {
   )
 }
 
-function Filters({ rows, f, set, live }) {
+function PackFilters({ rows, series, value, change }) {
+  const options = [
+    ['multi', 'Multi-file'],
+    ...(series
+      ? [
+          ['complete', 'Complete'],
+          ['season', 'Season packs'],
+        ]
+      : [['collection', 'Collections']]),
+    ['videos', 'Multiple videos'],
+  ]
+  return (
+    <section className="pack-filters">
+      <h4>Torrent contents</h4>
+      <div className="chips">
+        {options.map(([kind, label]) => {
+          const count = rows.filter((row) => matchesPack(row, kind)).length
+          if (!count && kind === 'videos' && value !== kind) return null
+          return (
+            <button
+              key={kind}
+              aria-label={label}
+              aria-pressed={value === kind}
+              onClick={() => change(value === kind ? '' : kind)}
+            >
+              {label} <span>{count}</span>
+            </button>
+          )
+        })}
+      </div>
+      {value && (
+        <small>
+          {value === 'videos'
+            ? 'At least two video files listed.'
+            : value === 'multi'
+              ? 'Includes likely packs and extra files such as subtitles.'
+              : 'Based on release names. Check the files before starting a transfer.'}
+        </small>
+      )}
+    </section>
+  )
+}
+
+function Filters({ rows, f, set, live, series }) {
   const values = (key) => variants([f[key], ...rows.map((r) => r[key])]).sort()
   const codes = (key) =>
     variants(['sk', 'cs', 'en', f[key], ...rows.flatMap((row) => row[key].map((t) => t.lang))])
@@ -120,6 +166,7 @@ function Filters({ rows, f, set, live }) {
           Reset
         </button>
       </div>
+      {live && <PackFilters rows={rows} series={series} value={f.pack} change={(v) => field('pack', v)} />}
       <section>
         <h4>Embedded subtitles</h4>
         <div className="chips">
@@ -249,6 +296,38 @@ function Tracks({ row, sub = false }) {
   )
 }
 
+function FolderBadge({ row, actions }) {
+  const { pack } = row
+  const label =
+    pack.videos > 0
+      ? pack.videos + (pack.videos === 1 ? ' video' : ' videos')
+      : pack.count > 1
+        ? pack.count + ' files'
+        : packDescription(pack)
+  const total = size(pack.bytes, 2)
+  const [amount, unit] = size(row.bytes, 2).split(' ')
+  const part = total.endsWith(' ' + unit) ? amount : amount + ' ' + unit
+  return (
+    <div className="pack-label">
+      <button
+        aria-label={'Open folder · ' + label}
+        title={'Open folder · ' + (pack.name || packDescription(pack))}
+        onClick={() => (row.match ? actions.open(row.match.id, row) : actions.detail(row, true))}
+      >
+        <Folder />
+        {label}
+      </button>
+      {pack.bytes > 0 && (
+        <span>
+          {row.bytes > 0 && row.bytes < pack.bytes
+            ? (row.exactBytes ? '' : '≈') + part + ' of ' + total
+            : total + ' total'}
+        </span>
+      )}
+    </div>
+  )
+}
+
 function FileRow({ row, actions, checkbox }) {
   const { detail, act, working } = actions
   return (
@@ -256,65 +335,68 @@ function FileRow({ row, actions, checkbox }) {
       <td className="filecell">
         <div className="pick-file">
           {checkbox(row)}
-          <button className="filename" onClick={() => detail(row)} title={row.file}>
-            <span className={'quality q' + row.resolution}>
-              {row.resolution === 2160 ? '4K' : row.resolution ? quality(row.resolution) : <File />}
-            </span>
-            <span className="filenamebody">
-              <strong>{row.file}</strong>
-              <small>
-                {[
-                  row.source,
-                  row.indexer !== row.source && row.indexer,
-                  row.seeders != null && row.seeders + (row.seeders === 1 ? ' seeder' : ' seeders'),
-                  row.edition,
-                  row.format,
-                  row.codec,
-                  row.hdr,
-                  row.audioFormats,
-                  row.channels,
-                  row.rdCached == null &&
-                    (row.cached === true ? 'Source cached' : row.cached === false ? 'Source uncached' : ''),
-                  actions.inspection?.failed.has(row.id) &&
-                    row.evidence !== 'inspected' &&
-                    'Inspection unavailable',
-                  row.savedInspection && 'Saved inspection',
-                  row.category,
-                ]
-                  .filter(Boolean)
-                  .join('  ·  ')}
-              </small>
-              {row.release && (
-                <span className="release-info">
-                  <span
-                    className="release-match"
-                    title={row.release.reason}
-                    data-confidence={row.release.confidence}
-                  >
-                    {row.release.confidence}
-                  </span>
-                  {(row.bitrate || row.estimatedBitrate) > 0 && (
-                    <span className="release-rate">
-                      {((row.bitrate || row.estimatedBitrate) / 1e6).toLocaleString(undefined, {
-                        maximumFractionDigits: 2,
-                      })}
-                      {' Mbps'}
-                      {!row.bitrate && ' estimated'}
+          <span className={'quality q' + row.resolution}>
+            {row.resolution === 2160 ? '4K' : row.resolution ? quality(row.resolution) : <File />}
+          </span>
+          <div className="result-file">
+            <button className="filename" onClick={() => detail(row)} title={row.file}>
+              <span className="filenamebody">
+                <strong>{row.file}</strong>
+                <small>
+                  {[
+                    row.source,
+                    row.indexer !== row.source && row.indexer,
+                    row.seeders != null && row.seeders + (row.seeders === 1 ? ' seeder' : ' seeders'),
+                    row.edition,
+                    row.format,
+                    row.codec,
+                    row.hdr,
+                    row.audioFormats,
+                    row.channels,
+                    row.rdCached == null &&
+                      (row.cached === true ? 'Source cached' : row.cached === false ? 'Source uncached' : ''),
+                    actions.inspection?.failed.has(row.id) &&
+                      row.evidence !== 'inspected' &&
+                      'Inspection unavailable',
+                    row.savedInspection && 'Saved inspection',
+                    row.category,
+                  ]
+                    .filter(Boolean)
+                    .join('  ·  ')}
+                </small>
+                {row.release && (
+                  <span className="release-info">
+                    <span
+                      className="release-match"
+                      title={row.release.reason}
+                      data-confidence={row.release.confidence}
+                    >
+                      {row.release.confidence}
                     </span>
-                  )}
-                </span>
-              )}
-              {(row.addable || row.cachedRD != null) && (
-                <span className={'rd-badge ' + (row.match || row.cachedRD === true ? 'good' : 'muted')}>
-                  {row.rdLabel}
-                  {!row.match &&
-                    !row.live &&
-                    row.cachedRD != null &&
-                    ' · ' + (row.report?.cached ? 'StremThru' : row.rdVia || 'Source')}
-                </span>
-              )}
-            </span>
-          </button>
+                    {(row.bitrate || row.estimatedBitrate) > 0 && (
+                      <span className="release-rate">
+                        {((row.bitrate || row.estimatedBitrate) / 1e6).toLocaleString(undefined, {
+                          maximumFractionDigits: 2,
+                        })}
+                        {' Mbps'}
+                        {!row.bitrate && ' estimated'}
+                      </span>
+                    )}
+                  </span>
+                )}
+                {(row.addable || row.cachedRD != null) && (
+                  <span className={'rd-badge ' + (row.match || row.cachedRD === true ? 'good' : 'muted')}>
+                    {row.rdLabel}
+                    {!row.match &&
+                      !row.live &&
+                      row.cachedRD != null &&
+                      ' · ' + (row.report?.cached ? 'StremThru' : row.rdVia || 'Source')}
+                  </span>
+                )}
+              </span>
+            </button>
+            {row.pack && <FolderBadge row={row} actions={actions} />}
+          </div>
         </div>
       </td>
       <td data-label="Size">{size(row.bytes)}</td>
@@ -341,7 +423,7 @@ function FileRow({ row, actions, checkbox }) {
                   <ScanLine />
                 </button>
               )}
-              {row.playable ? (
+              {row.playable && (
                 <button
                   className="play icon"
                   disabled={!!working}
@@ -351,17 +433,17 @@ function FileRow({ row, actions, checkbox }) {
                 >
                   <Play />
                 </button>
-              ) : (
-                row.addable && (
-                  <button
-                    className="icon"
-                    title="Add to Real-Debrid"
-                    aria-label="Add to Real-Debrid"
-                    onClick={() => detail(row)}
-                  >
-                    <CloudDownload />
-                  </button>
-                )
+              )}
+              {actions.act && (
+                <button
+                  className="icon"
+                  disabled={!!working}
+                  title={row.match ? 'View transfer' : 'Add to Real-Debrid'}
+                  aria-label={row.match ? 'View transfer' : 'Add to Real-Debrid'}
+                  onClick={() => (row.match ? actions.open(row.match.id, row) : detail(row))}
+                >
+                  {row.match ? <FolderOpen /> : <CloudDownload />}
+                </button>
               )}
               <button
                 className="icon"
@@ -389,6 +471,7 @@ export function Files({
   setup,
   actions,
   general = false,
+  series = false,
 }) {
   const [f, set] = useState(preferences.f || baseFilters),
     [sort, order] = useState(preferences.sort || defaultSort),
@@ -416,7 +499,7 @@ export function Files({
   }
   return (
     <div className={'workspace ' + (show ? 'show' : '')}>
-      <Filters rows={rows} f={f} set={set} live={!!status} />
+      <Filters rows={rows} f={f} set={set} live={!!status} series={series} />
       <div className="comparison">
         <div className="toolbar">
           <h2>
