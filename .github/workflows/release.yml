@@ -42,12 +42,27 @@ jobs:
       - run: npm run check
       - run: npx playwright-core install chromium --only-shell
       - run: node --test test/ui.e2e.js
+      - name: Prepare Developer ID
+        if: runner.os == 'macOS' && vars.SIGN_DESKTOP == 'true'
+        env:
+          MAC_P12: ${{ secrets.MAC_P12 }}
+          MAC_PASSWORD: ${{ secrets.MAC_PASSWORD }}
+        run: bash scripts/signing-keychain.sh
       - name: Package macOS for Apple silicon
         if: runner.os == 'macOS'
+        env:
+          SIGN_DESKTOP: ${{ vars.SIGN_DESKTOP }}
+          MAC_IDENTITY: ${{ vars.MAC_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
           npm run package
           ditto -c -k --sequesterRsrc --keepParent release/ReelFiles-darwin-arm64/ReelFiles.app release/ReelFiles-macOS-arm64.zip
-      - name: Package portable Windows x64
+      - name: Remove temporary signing keychain
+        if: always() && runner.os == 'macOS' && vars.SIGN_DESKTOP == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/desktop.keychain-db"
+      - name: Install NSIS
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -56,8 +71,14 @@ jobs:
             choco install nsis --yes --no-progress
             if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
           }
-          $env:PATH = "$nsis;$env:PATH"
-          npm run package:win
+          $nsis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Package portable Windows x64
+        if: runner.os == 'Windows'
+        env:
+          SIGN_DESKTOP: ${{ vars.SIGN_DESKTOP }}
+          WINDOWS_PFX: ${{ secrets.WINDOWS_PFX }}
+          WINDOWS_PASSWORD: ${{ secrets.WINDOWS_PASSWORD }}
+        run: npm run package:win
       - name: Test packaged desktop startup
         run: node --test test/desktop.e2e.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

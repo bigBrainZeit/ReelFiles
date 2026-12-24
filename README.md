@@ -129,7 +129,9 @@ For development, install Node.js 24.13 or later with npm and run `npm ci` in the
 
 Pushing a branch named `release/v1.2.3` builds version `1.2.3` in GitHub Actions. Choose a higher three-part version for each new release. Each component must be between 0 and 65535 with no leading zeroes. The workflow sets the version in the build workspace only. Pushes to `main` and tags do not start a build.
 
-Both jobs must succeed before the workflow prepares a private draft on GitHub. It uses Apple silicon and Windows x64 runners and produces **ReelFiles-macOS-arm64.zip**, **ReelFiles-Portable-x64.exe** and **SHA256SUMS.txt**. The workflow runs the server, UI and packaged startup tests on both operating systems. The Mac build has an ad hoc signature and no notarization. The Windows executable is unsigned. Both systems may warn on first launch.
+Both jobs must succeed before the workflow prepares a private draft on GitHub. It uses Apple silicon and Windows x64 runners and produces **ReelFiles-macOS-arm64.zip**, **ReelFiles-Portable-x64.exe** and **SHA256SUMS.txt**. The workflow runs the server, UI and packaged startup tests on both operating systems. By default, the Mac build has an ad hoc signature and the Windows executable is unsigned. Both systems may warn on first launch.
+
+To require signed releases, configure the GitHub Actions variable `SIGN_DESKTOP=true`. Set variables `MAC_IDENTITY` (Developer ID Application) and `APPLE_TEAM_ID`. Store the base64-encoded Mac certificate bundle and Windows code-signing certificate bundle in secrets `MAC_P12` and `WINDOWS_PFX`, with their respective secrets `MAC_PASSWORD` and `WINDOWS_PASSWORD`. Apple notarization uses secrets `APPLE_ID` and `APPLE_PASSWORD` (app-specific password). Limit release branch access to trusted maintainers. Signing mode requires valid credentials, a stapled Mac notarization ticket, and timestamped signatures on both Windows executables.
 
 Review the draft and test both downloads before publishing it as the latest stable release. Pushing another commit to the same release branch refreshes the draft. Once the tag exists or the release is published, choose a new version.
 
