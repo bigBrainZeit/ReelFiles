@@ -1,0 +1,55 @@
+.release-filters {
+  border-top: 1px solid var(--line);
+  padding-block: 18px;
+}
+
+.release-filters summary {
+  font-size: 13px;
+  font-weight: 580;
+}
+
+.release-filters > div {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  align-items: end;
+}
+
+.release-filters .select,
+.release-filters .check {
+  margin: 0;
+  min-width: 0;
+  text-transform: none;
+}
+
+.release-filters select {
+  min-width: 0;
+}
+
+.release-filters small {
+  grid-column: 1 / -1;
+  margin-top: -6px;
+  line-height: 1.45;
+}
+
+.release-info {
+  display: flex;
+  gap: 3px 12px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  font-size: 12px;
+  color: #b6c4d6;
+}
+
+.release-match[data-confidence='Matched'] {
+  color: var(--accent);
+}
+
+.release-match[data-confidence='Mismatch'] {
+  color: #ffac94;
+}
+
+.release-match[data-confidence='Possible match'] {
+  color: #ead091;
+}

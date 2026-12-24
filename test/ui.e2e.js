@@ -711,11 +711,14 @@ test('retry a failed source without replaying the title search', async (t) => {
   assert.equal(lookups, 1)
 })
 
-test('title details, episode summaries and local cache share a comparison', async (t) => {
+test('title details, release filters, rates, episode summaries and local cache share a comparison', async (t) => {
   const { page, search, click, field } = await start(t, {
     files: ['Dune.2021.2160p.mkv', 'Dune.1984.1080p.mkv', 'Unknown.mkv'],
   })
   await search()
+  await page.getByText('8 Mbps estimated').waitFor()
+  const labels = page.locator('.release-match')
+  assert.deepEqual(await labels.allTextContents(), ['Matched', 'Mismatch', 'Unknown'])
   await click('Title details')
   const dialog = page.getByRole('dialog')
   await dialog.getByText('A journey to Arrakis.').waitFor()
@@ -730,7 +733,22 @@ test('title details, episode summaries and local cache share a comparison', asyn
     'https://www.youtube.com/watch?v=w0HgHet0sxg',
   )
   await click('Close')
+  await page.getByText('Release filters').click()
   const filter = (name) => page.getByLabel(name, { exact: true })
+  await filter('Match confidence').selectOption('Mismatch')
+  assert.deepEqual(await labels.allTextContents(), ['Mismatch'])
+  await filter('Match confidence').selectOption('')
+  await filter('Release title').selectOption('dune')
+  await filter('Release year').selectOption('2021')
+  await filter('Released from').fill('2021-10-22')
+  await filter('Released through').fill('2021-10-22')
+  await filter('Min Mbps').fill('8')
+  await filter('Max Mbps').fill('8')
+  assert.deepEqual(await labels.allTextContents(), ['Matched'])
+  await filter('Include missing metadata').check()
+  assert.deepEqual(await labels.allTextContents(), ['Matched', 'Unknown'])
+  await click('Reset')
+  assert.equal(await labels.count(), 3)
   await page.getByLabel('Search type').selectOption('series')
   await field.fill('Breaking')
   await field.press('Enter')
@@ -824,7 +842,8 @@ test('metadata controls validate keys, resolve TVDB results using their native I
     .getByText(/TVDB 42/)
     .click()
   await page.getByRole('heading', { name: 'Duna', exact: true }).waitFor()
-  await page.locator('.filename').first().waitFor()
+  await page.locator('.release-match').first().waitFor()
+  assert.deepEqual(await page.locator('.release-match').allTextContents(), ['Matched', 'Matched', 'Unknown'])
   assert.deepEqual(requests, ['/v4/login', '/v4/search', '/v4/movies/42/extended'])
   await click('Sources')
   await summary.click()

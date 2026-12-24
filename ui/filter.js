@@ -1,3 +1,5 @@
+import { inRange } from './matching.js'
+
 export const baseFilters = {
   term: '',
   subs: '',
@@ -10,6 +12,17 @@ export const baseFilters = {
   indexer: '',
   codec: '',
   edition: '',
+  releaseOpen: false,
+  confidence: '',
+  releaseTitle: '',
+  year: '',
+  season: '',
+  episode: '',
+  releasedFrom: '',
+  releasedThrough: '',
+  minMbps: '',
+  maxMbps: '',
+  includeMissing: false,
   hdr: '',
   channels: '',
   format: '',
@@ -19,11 +32,39 @@ export const baseFilters = {
   cache: '',
 }
 
+function matchesRelease(row, f) {
+  const { release } = row
+  if (!release) return true
+  if (f.confidence && f.confidence !== release.confidence) return false
+  if (f.releaseTitle && (release.title ? release.title !== f.releaseTitle : !f.includeMissing)) return false
+  for (const [key, last] of [['year'], ['season', release.lastSeason], ['episode', release.lastEpisode]]) {
+    if (f[key] && (release[key] == null ? !f.includeMissing : !inRange(f[key], release[key], last)))
+      return false
+  }
+  if (f.releasedFrom || f.releasedThrough) {
+    if (!release.date && !f.includeMissing) return false
+    if (
+      release.date &&
+      ((f.releasedFrom && release.date < f.releasedFrom) ||
+        (f.releasedThrough && release.date > f.releasedThrough))
+    )
+      return false
+  }
+  if (f.minMbps || f.maxMbps) {
+    const rate = row.bitrate || row.estimatedBitrate
+    if (!rate) return f.includeMissing
+    if ((f.minMbps && rate < Number(f.minMbps) * 1e6) || (f.maxMbps && rate > Number(f.maxMbps) * 1e6))
+      return false
+  }
+  return true
+}
+
 export function unknown(row) {
   return row.evidence === 'unknown' || row.subs.some((t) => !t.lang)
 }
 
 export function matches(row, f) {
+  if (!matchesRelease(row, f)) return false
   if (f.verified && row.evidence !== 'inspected') return false
   if (!f.unknown && !f.subs && !f.full && row.evidence === 'unknown') return false
   if (f.subs || f.full) {
@@ -72,10 +113,10 @@ export function sorted(rows, { key, asc } = defaultSort) {
       return (
         (b.resolution || 0) - (a.resolution || 0) ||
         formats.indexOf(b.format) - formats.indexOf(a.format) ||
-        (b.bitrate || 0) - (a.bitrate || 0)
+        (b.bitrate || b.estimatedBitrate || 0) - (a.bitrate || a.estimatedBitrate || 0)
       )
-    const l = a[key],
-      r = b[key]
+    const l = key === 'bitrate' ? a.bitrate || a.estimatedBitrate : a[key],
+      r = key === 'bitrate' ? b.bitrate || b.estimatedBitrate : b[key]
     const missing = (v) => v == null || v === '' || (v === 0 && key !== 'seeders')
     if (missing(l) || missing(r)) return Number(missing(l)) - Number(missing(r))
     const result =

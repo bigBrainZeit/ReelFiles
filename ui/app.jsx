@@ -276,6 +276,7 @@ function App() {
     version,
     rows,
     Object.values(states).some((s) => s.loading),
+    title,
   )
   const selection = chosen || route.selected
   const selected =

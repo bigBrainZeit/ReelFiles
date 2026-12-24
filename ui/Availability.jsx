@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Cloud, RefreshCw, FolderOpen } from 'lucide-react'
 import { enrichResults } from './results.js'
+import { matchFiles } from './matching.js'
 import { withFileInfo } from '../src/fileInfo.js'
 import { api, ErrorNote, Spin, CopyButton, size } from './common.jsx'
 
-export function useAvailability(state, version, rows, pending) {
+export function useAvailability(state, version, rows, pending, title) {
   const [library, setLibrary] = useState({})
   const [cache, setCache] = useState({})
   const [observations, record] = useState({})
@@ -114,6 +115,7 @@ export function useAvailability(state, version, rows, pending) {
     () => enrichResults(rows.map((row) => withFileInfo(row, checker && cache[row.hash]?.files))),
     [rows, checker, cache],
   )
+  const matched = useMemo(() => matchFiles(enriched, title), [enriched, title])
   function annotate(row) {
     if (row.transferId) return row
     const match = connected && library[row.hash]
@@ -142,7 +144,7 @@ export function useAvailability(state, version, rows, pending) {
     checking,
     error,
     check,
-    results: enriched.map(annotate),
+    results: matched.map(annotate),
     testing,
     liveTest,
   }

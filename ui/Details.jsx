@@ -27,6 +27,16 @@ function runtime(seconds) {
 
 function MediaFacts({ row }) {
   const facts = [
+    ['Title match', row.release && row.release.confidence + ' · ' + row.release.reason],
+    ['Release date', row.release?.date],
+    [
+      'Estimated bitrate',
+      !row.bitrate &&
+        row.estimatedBitrate &&
+        (row.estimatedBitrate / 1e6).toLocaleString(undefined, { maximumFractionDigits: 3 }) +
+          ' Mbps · file size and ' +
+          row.estimateBasis,
+    ],
     [
       'Video',
       [row.dimensions, row.bitDepth && row.bitDepth + '-bit', row.fps && row.fps + ' fps']

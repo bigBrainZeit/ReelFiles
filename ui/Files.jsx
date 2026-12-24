@@ -22,6 +22,7 @@ import { AvailabilityBar } from './Availability.jsx'
 import { baseFilters, defaultSort, matches, sorted, unknown } from './filter.js'
 import { InspectionBar } from './Inspection.jsx'
 import { lang, quality, variants, size, Spin } from './common.jsx'
+import './matching.css'
 
 function Select({ label, options, value, change, format = (x) => x }) {
   return (
@@ -46,12 +47,61 @@ function Select({ label, options, value, change, format = (x) => x }) {
   )
 }
 
+function ReleaseFilters({ rows, f, field, tick }) {
+  const releases = rows.map((row) => row.release).filter(Boolean)
+  if (!releases.length) return null
+  const select = (key, label, property = key) => {
+    const options = variants([f[key], ...releases.map((r) => r[property]?.toString())]).sort()
+    return <Select label={label} options={options} value={f[key]} change={(v) => field(key, v)} />
+  }
+  const input = (key, label, type) => (
+    <label className="select">
+      {label}
+      <input
+        type={type}
+        aria-label={label}
+        min={type === 'number' ? 0 : undefined}
+        step={key.endsWith('Mbps') ? 'any' : undefined}
+        value={f[key]}
+        onChange={(e) => field(key, e.target.value)}
+      />
+    </label>
+  )
+  return (
+    <details
+      className="release-filters"
+      open={f.releaseOpen}
+      onToggle={(e) => field('releaseOpen', e.currentTarget.open)}
+    >
+      <summary>Release filters</summary>
+      <div>
+        {select('confidence', 'Match confidence')}
+        {select('releaseTitle', 'Release title', 'title')}
+        {select('year', 'Release year')}
+        {(f.season || f.episode || releases.some((r) => r.series || r.season != null)) && (
+          <>
+            {input('season', 'Season number', 'number')}
+            {input('episode', 'Episode number', 'number')}
+          </>
+        )}
+        {input('releasedFrom', 'Released from', 'date')}
+        {input('releasedThrough', 'Released through', 'date')}
+        <small>Dates come from matched movies and episodes.</small>
+        {input('minMbps', 'Min Mbps', 'number')}
+        {input('maxMbps', 'Max Mbps', 'number')}
+        <small>Includes estimated bitrates.</small>
+        {tick('includeMissing', 'Include missing metadata')}
+      </div>
+    </details>
+  )
+}
+
 function Filters({ rows, f, set, live }) {
   const values = (key) => variants([f[key], ...rows.map((r) => r[key])]).sort()
   const codes = (key) =>
     variants(['sk', 'cs', 'en', f[key], ...rows.flatMap((row) => row[key].map((t) => t.lang))])
   function field(key, value) {
-    set({ ...f, [key]: value })
+    set((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
   }
   const tick = (key, label) => (
     <label className="check">
@@ -98,6 +148,7 @@ function Filters({ rows, f, set, live }) {
         {tick('full', 'Exclude forced-only')}
         {tick('verified', 'Inspected files only')}
       </section>
+      <ReleaseFilters rows={rows} f={f} field={field} tick={tick} />
       <section>
         <h4>Resolution</h4>
         {[...new Set([...f.resolutions, ...rows.map((r) => r.resolution)])]
@@ -233,6 +284,26 @@ function FileRow({ row, actions, checkbox }) {
                   .filter(Boolean)
                   .join('  ·  ')}
               </small>
+              {row.release && (
+                <span className="release-info">
+                  <span
+                    className="release-match"
+                    title={row.release.reason}
+                    data-confidence={row.release.confidence}
+                  >
+                    {row.release.confidence}
+                  </span>
+                  {(row.bitrate || row.estimatedBitrate) > 0 && (
+                    <span className="release-rate">
+                      {((row.bitrate || row.estimatedBitrate) / 1e6).toLocaleString(undefined, {
+                        maximumFractionDigits: 2,
+                      })}
+                      {' Mbps'}
+                      {!row.bitrate && ' estimated'}
+                    </span>
+                  )}
+                </span>
+              )}
               {(row.addable || row.cachedRD != null) && (
                 <span className={'rd-badge ' + (row.match || row.cachedRD === true ? 'good' : 'muted')}>
                   {row.rdLabel}

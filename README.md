@@ -55,6 +55,12 @@ ReelFiles sends the search term or ID to the first configured provider, trying t
 
 Open **Title details** for the synopsis, rating, credits, alternate titles, IDs and a trailer where available. Series include season navigation, specials, thumbnails, episode descriptions and air dates. You can enter season and episode numbers manually. The local **Title and episode cache** stores up to 1,000 selected records for 24 hours in `~/.reelfiles/titles.sqlite`, separated by provider and language. This database can reveal titles you opened even with history off. Use **Clear metadata cache** to remove cached details. It leaves favorites, history, file inspections and open comparisons intact.
 
+### File matching
+
+**Matched** means the filename agrees with a known title and year or episode number. **Possible match** includes partial titles, incomplete details and season packs. **Mismatch** flags conflicting evidence such as another remake, sequel or episode. **Unknown** means there is too little evidence. Open **File details** to see why. These labels never remove results automatically.
+
+Use **Release filters** for confidence, filename title, year, season, episode, release date and bitrate. **Include missing metadata** keeps rows lacking a filtered value. Release dates come from matched movies or episodes. The edition filter uses release tags. When a file has a size and duration, ReelFiles can estimate its bitrate. It can also use a matched movie or episode runtime. Estimates are labeled and measured values take priority. Title matches do not establish which audio or subtitle tracks are embedded.
+
 This product uses the TMDB API but is not endorsed or certified by TMDB. [TMDB logo by Travis Bell](https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg), unchanged, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Additional data provided by [TheTVDB](https://thetvdb.com/).
 
 ## Quality sorting
