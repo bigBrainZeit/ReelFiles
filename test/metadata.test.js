@@ -418,3 +418,9 @@ test('a successful inspection supersedes reported tracks for duplicates without 
   assert(!matches(same, { ...base, subs: 'sk' }))
   for (const other of [different, approximate, unknownHash]) assert.equal(other.evidence, 'reported')
 })
+
+test('measured QHD keeps its quality tier between HD and UHD', () => {
+  const row = inspected({ media: { track: [{ '@type': 'Video', Width: 2560, Height: 1440 }] } })
+  assert.equal(row.resolution, 1440)
+  assert.equal(sorted([row, { resolution: 2160 }, { resolution: 1080 }])[1], row)
+})

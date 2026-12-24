@@ -78,7 +78,18 @@ function technical({ width, height, container, codec, depth, bitrate, duration, 
   const w = positive(width),
     h = positive(height)
   const fields = {
-    resolution: w >= 7600 ? 4320 : w >= 3800 ? 2160 : w >= 1900 ? 1080 : w >= 1260 ? 720 : h,
+    resolution:
+      w >= 7600
+        ? 4320
+        : w >= 3800
+          ? 2160
+          : w >= 2540 && (!h || h >= 1100)
+            ? 1440
+            : w >= 1900
+              ? 1080
+              : w >= 1260
+                ? 720
+                : h,
     dimensions: w && h ? w + ' × ' + h : undefined,
     codec: labels(codec),
     container: labels(container),
