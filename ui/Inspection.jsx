@@ -43,7 +43,7 @@ export function useInspection(rows, version, browsing, busy, replace, fail) {
   }, [version, browsing])
 
   const candidates = rows.filter(
-    (row) => row.playable && !row.sample && row.evidence !== 'inspected' && (auto || manual?.has(row.id)),
+    (row) => row.playable && row.evidence !== 'inspected' && (auto || manual?.has(row.id)),
   )
   const remaining = candidates.filter((row) => !failed.has(row.id))
   const next = remaining[0]?.id
@@ -81,9 +81,9 @@ export function useInspection(rows, version, browsing, busy, replace, fail) {
   return { auto, toggle, active, manual, stop, inspectVisible, failed, remaining: remaining.length }
 }
 
-export function InspectionBar({ rows, visible, inspection, preview }) {
+export function InspectionBar({ rows, visible, inspection }) {
   const { auto, toggle, active, manual, stop, inspectVisible, failed, remaining } = inspection
-  const targets = visible.filter((r) => !r.sample && r.playable && r.evidence === 'unknown')
+  const targets = visible.filter((r) => r.playable && r.evidence === 'unknown')
   const inspected = rows.filter((r) => r.evidence === 'inspected').length
   const reused = rows.filter((r) => r.savedInspection).length
   const reported = rows.filter((r) => r.evidence === 'reported').length
@@ -99,8 +99,8 @@ export function InspectionBar({ rows, visible, inspection, preview }) {
         />
         Auto-inspect playable files
       </label>
-      {preview || !rows.length ? (
-        <span>Applies to all files in real searches · Up to 16 MiB per playable link</span>
+      {!rows.length ? (
+        <span>Reads up to 16 MiB per playable link</span>
       ) : (
         <span aria-live="polite">
           {active && (

@@ -31,7 +31,7 @@ function load() {
   return initial
 }
 
-export function bookmark(title, row) {
+export function bookmark(title = {}, row) {
   const { type, id, name, season, episode, year } = title
   const search = row?.transferId ? undefined : { type, id, name, season, episode, year }
   const file = row && {

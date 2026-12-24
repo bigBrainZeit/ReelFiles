@@ -2,8 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
+import { mkdtempDisposableSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import { createDemo } from '../scripts/create-demo.js'
 import { createApp } from '../src/server.js'
 
 const movie = readFileSync(new URL('./fixtures/slovak.mkv', import.meta.url))
@@ -176,6 +180,7 @@ async function start(t) {
   const click = (name) => button(name).click()
   const field = page.getByRole('textbox', { name: 'Search', exact: true })
   await page.goto(app)
+  await page.getByRole('heading', { name: 'Find files', exact: true }).waitFor()
   await click('Sources')
   await page.getByLabel('Manifest URL').fill(origin + '/manifest.json')
   await click('Add source')
@@ -203,6 +208,70 @@ async function start(t) {
     },
   }
 }
+
+test('the offline comparison is interactive and stays out of the production app', async (t) => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'reelfiles-demo-'))
+  const file = join(dir.path, 'ReelFiles.html')
+  const title = 'Local & private </div><b>comparison</b>'
+  writeFileSync(file, await createDemo(title))
+  const app = await listen(t, createApp())
+  assert.equal((await fetch(app + '/demo-local/ReelFiles.html')).status, 404)
+  for (const asset of readdirSync('dist', { recursive: true })) {
+    if (/\.(js|html)$/.test(asset))
+      assert.doesNotMatch(
+        readFileSync(join('dist', asset), 'utf8'),
+        /Offline demo|Demo source|Sample results|Fellowship of the Ring/,
+      )
+  }
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ offline: true })
+  page.setDefaultTimeout(8000)
+  const unexpected = []
+  page.on('pageerror', (err) => unexpected.push(err.message))
+  page.on('request', (req) => {
+    if (/^https?:/.test(req.url())) unexpected.push(req.url())
+  })
+  await page.goto(pathToFileURL(file).href)
+  await page.getByRole('heading', { name: title, exact: true }).waitFor()
+  const files = page.locator('.filename')
+  assert.equal(await files.count(), 12)
+  assert.match(await files.first().innerText(), /2160p/)
+  await page.getByLabel('Sort files').selectOption('bytes+')
+  assert.match(await files.first().innerText(), /720p/)
+  await page.getByPlaceholder('Filter files…').fill('Remux')
+  assert.equal(await files.count(), 3)
+  await files.first().click()
+  await page.getByRole('heading', { name: 'File details' }).waitFor()
+  assert.equal(await page.getByRole('dialog').getByRole('button').count(), 1)
+  await page.keyboard.press('Escape')
+  assert.deepEqual(unexpected, [])
+})
+
+test('Home stays empty with a connected source and keeps search, catalogs and saved items accessible', async (t) => {
+  const { page, click, field, calls } = await start(t)
+  const requests = []
+  page.on('request', (req) => {
+    if (/\/api\/(titles|search)$|images\.metahub\.space/.test(req.url())) requests.push(req.url())
+  })
+  await page.reload()
+  await page.getByRole('heading', { name: 'Find files' }).waitFor()
+  assert.equal(await field.inputValue(), '')
+  assert.equal(await page.locator('.poster, .backdrop, .workspace').count(), 0)
+  await page.keyboard.press('/')
+  assert(await field.evaluate((input) => input === document.activeElement))
+  await page.keyboard.press('Escape')
+  await click('Favorites & history')
+  await page.getByText('No recent searches.').waitFor()
+  await click('Close')
+  assert.deepEqual(requests, [])
+  await click('Browse catalogs')
+  await page.locator('nav [aria-current]').filter({ hasText: 'Catalogs' }).waitFor()
+  await click('ReelFiles')
+  await click('Manage sources')
+  await page.getByLabel('Manifest URL').waitFor()
+  assert(!calls.some((path) => path.startsWith('/stream/')))
+})
 
 test('Dune, comparison state, title history, episode changes and Home', async (t) => {
   const { page, click, field, calls, search } = await start(t)
@@ -238,7 +307,13 @@ test('Dune, comparison state, title history, episode changes and Home', async (t
   await click('2. Next')
   await page.getByText(/Series · S01 E02/).waitFor()
   await click('ReelFiles')
-  await page.getByText(/Sample results/).waitFor()
+  await page.getByRole('heading', { name: 'Find files' }).waitFor()
+  assert.equal(await field.inputValue(), '')
+  assert.equal(await page.locator('.workspace').count(), 0)
+  await click('Back')
+  await page.getByText(/Series · S01 E02/).waitFor()
+  await click('Forward')
+  await page.getByRole('heading', { name: 'Find files' }).waitFor()
 })
 
 test('catalog retains additional pages and scrolling on return', async (t) => {
@@ -453,7 +528,7 @@ test('returning to Library refreshes external changes and preserves search, sort
   await page.evaluate(() => window.scrollTo(0, 1200))
   assert.equal(await page.evaluate(() => scrollY), 1200)
   await page.goBack()
-  await page.getByText(/Sample results/).waitFor()
+  await page.getByRole('heading', { name: 'Find files' }).waitFor()
   progress = 95
   await page.goForward()
   await page.getByText(/downloading · 95%/).waitFor()
@@ -513,6 +588,10 @@ test('partial transfer offers a separate confirmed add and keeps the original', 
   await click('Library')
   await page.getByPlaceholder('Search all transfers…').fill('hidden')
   await page.getByText('A hidden result').click()
+  await page.getByRole('button', { name: /First\.S01E01/ }).click()
+  await page.getByRole('heading', { name: 'File details' }).waitFor()
+  await click('Favorite')
+  await page.keyboard.press('Escape')
   page.once('dialog', (d) => d.dismiss())
   await click('Add separately')
   assert(!calls.includes('/torrents/addMagnet'))

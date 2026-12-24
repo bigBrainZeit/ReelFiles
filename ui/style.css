@@ -141,7 +141,7 @@ h3,
 .hint,
 .wait,
 .error,
-.preview,
+.source-counts,
 .meta,
 .overline,
 .chips,
@@ -194,7 +194,7 @@ small {
 }
 .wrap,
 .chips,
-.preview,
+.source-counts,
 .meta {
   flex-wrap: wrap;
 }
@@ -412,6 +412,32 @@ nav button[aria-current] {
 .episode .line button {
   flex-shrink: 0;
 }
+nav + .rd {
+  margin-left: auto;
+}
+.home {
+  padding-block: clamp(42px, 15vh, 160px);
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 40%, #142629, transparent 62%);
+}
+.home h1 {
+  margin: 18px 0 8px;
+  font-size: clamp(30px, 4vw, 42px);
+}
+.home .search {
+  display: flex;
+  width: min(100%, 620px);
+  height: 54px;
+  margin: 24px auto;
+  text-align: left;
+}
+.home .results {
+  width: 100%;
+  z-index: 1;
+}
+.home .wrap {
+  justify-content: center;
+}
 .hero {
   min-height: 280px;
   position: relative;
@@ -462,8 +488,7 @@ nav button[aria-current] {
   font-weight: 650;
   margin-bottom: 12px;
 }
-.overline i,
-.preview i {
+.overline i {
   width: 4px;
   height: 4px;
   border-radius: 50%;
@@ -504,13 +529,13 @@ nav button[aria-current] {
   fill: #ffd077;
   color: #ffd077;
 }
-.preview {
+.source-counts {
   margin-top: 18px;
   gap: 12px;
   color: #b8c5d6;
   font-size: 13px;
 }
-.preview .text svg {
+.source-counts .text svg {
   width: 15px;
 }
 .hero.general,
@@ -734,8 +759,6 @@ tbody tr:hover {
   font-size: 14px;
   font-weight: 580;
   letter-spacing: -0.01em;
-}
-.live .filenamebody strong {
   white-space: normal;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1315,14 +1338,14 @@ video {
     font-size: 10px;
     margin-bottom: 9px;
   }
-  .preview,
-  .preview button,
+  .source-counts,
+  .source-counts button,
   .meta {
     font-size: 11px;
     margin-top: 10px;
     gap: 6px;
   }
-  .preview button {
+  .source-counts button {
     margin: 0;
   }
   .meta > * + *:before {
@@ -1395,9 +1418,6 @@ video {
     top: 16px;
     right: 10px;
     padding: 0;
-  }
-  .sample td:first-child {
-    padding-right: 36px;
   }
   .quality {
     font-size: 10px;
@@ -1571,7 +1591,7 @@ details[open] summary {
   .pick-file {
     gap: 7px;
   }
-  .live .quality {
+  .pick-file .quality {
     display: none;
   }
 }

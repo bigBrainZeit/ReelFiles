@@ -1,8 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { example } from './common.jsx'
 
-export function comparison(title = example, version = 0, preferences = {}) {
-  return { title, version, preferences, rows: [], states: {}, preview: !version }
+export function comparison(title, version = 0, preferences = {}) {
+  return { title, version, preferences, rows: [], states: {} }
 }
 
 export function useNavigation(leave, locked, dismissPlayback) {

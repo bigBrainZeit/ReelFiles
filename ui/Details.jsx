@@ -85,7 +85,7 @@ export function Details({ row, close, act, setup, connected, working, star, desk
       </span>
     ))
   return (
-    <Modal title="File details" close={close} locked={preview.status.testing}>
+    <Modal title="File details" close={close} locked={preview?.status.testing}>
       <h3 className="break">{row.file}</h3>
       <p>
         {[
@@ -100,27 +100,18 @@ export function Details({ row, close, act, setup, connected, working, star, desk
           .filter(Boolean)
           .join(' · ')}
       </p>
-      {!row.sample && <MediaFacts row={row} />}
-      {!row.sample && (
-        <p>
-          Source · {row.source}
-          {row.indexer && row.indexer !== row.source ? ' / ' + row.indexer : ''} ·{' '}
-          {row.evidence === 'inspected'
-            ? 'Tracks measured locally'
-            : row.evidence === 'reported'
-              ? 'Reported tracks'
-              : 'Unknown tracks'}
-        </p>
-      )}
-      {!row.sample && star}
-      {!row.sample && (row.addable || row.hash || row.cachedRD != null) && (
-        <TorrentPreview row={row} {...preview} />
-      )}
-      {row.sample && (
-        <p className="notice">
-          This is a sample file. Connect a source to inspect, add, watch, cast or download real files.
-        </p>
-      )}
+      <MediaFacts row={row} />
+      <p>
+        Source · {row.source}
+        {row.indexer && row.indexer !== row.source ? ' / ' + row.indexer : ''} ·{' '}
+        {row.evidence === 'inspected'
+          ? 'Tracks measured locally'
+          : row.evidence === 'reported'
+            ? 'Reported tracks'
+            : 'Unknown tracks'}
+      </p>
+      {star}
+      {(row.addable || row.hash || row.cachedRD != null) && <TorrentPreview row={row} {...preview} />}
       <h4>Embedded subtitles</h4>
       <div className="chips">
         {trackList(row.subs)}
@@ -148,16 +139,14 @@ export function Details({ row, close, act, setup, connected, working, star, desk
         </details>
       )}
       {row.seeders != null && <p>{row.seeders} seeders</p>}
-      {!row.sample && row.playable && !row.addable && !row.fileId && (
+      {row.playable && !row.addable && !row.fileId && (
         <p>
           This source supplied a direct link only. Adding to Real-Debrid separately needs a torrent hash or
           file.
         </p>
       )}
-      {!row.sample && row.playable && (
-        <p>Inspection reads up to 16 MiB. Opening a link can start a provider transfer.</p>
-      )}
-      {preview.status.testing ? (
+      {row.playable && <p>Inspection reads up to 16 MiB. Opening a link can start a provider transfer.</p>}
+      {preview?.status.testing ? (
         <p>Keep ReelFiles open while the temporary transfer is checked and removed.</p>
       ) : working ? (
         <p>
@@ -165,58 +154,50 @@ export function Details({ row, close, act, setup, connected, working, star, desk
         </p>
       ) : (
         <div className="line wrap">
-          {row.sample ? (
-            <button className="primary" onClick={setup}>
-              Connect a source
-            </button>
-          ) : (
+          {row.playable && (
             <>
-              {row.playable && (
+              <button className="primary" onClick={() => act('watch', row)}>
+                <Play />
+                Watch
+              </button>
+              {desktop && (
                 <>
-                  <button className="primary" onClick={() => act('watch', row)}>
-                    <Play />
-                    Watch
+                  <button onClick={() => act('vlc', row)}>
+                    <ExternalLink />
+                    VLC
                   </button>
-                  {desktop && (
-                    <>
-                      <button onClick={() => act('vlc', row)}>
-                        <ExternalLink />
-                        VLC
-                      </button>
-                      <button onClick={() => act('mpv', row)}>
-                        <ExternalLink />
-                        mpv
-                      </button>
-                    </>
-                  )}
-                  <button onClick={() => act('cast', row)}>
-                    <Cast />
-                    Cast
-                  </button>
-                  <DownloadButton rows={[row]} />
-                  <button disabled={!!inspecting} onClick={() => act('inspect', row)}>
-                    <ScanLine />
-                    {row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}
+                  <button onClick={() => act('mpv', row)}>
+                    <ExternalLink />
+                    mpv
                   </button>
                 </>
               )}
-              {row.addable && !row.match && (
-                <button
-                  disabled={connected && preview.status.checking}
-                  onClick={() => (connected ? act('add', row) : setup())}
-                >
-                  <CloudDownload />
-                  {connected ? 'Add to Real-Debrid' : 'Connect Real-Debrid'}
-                </button>
-              )}
-              {!row.playable && !row.addable && (
-                <p>
-                  {row.protocol === 'usenet'
-                    ? 'Usenet results are browse-only.'
-                    : 'No direct stream or usable torrent was supplied for this file.'}
-                </p>
-              )}
+              <button onClick={() => act('cast', row)}>
+                <Cast />
+                Cast
+              </button>
+              <DownloadButton rows={[row]} />
+              <button disabled={!!inspecting} onClick={() => act('inspect', row)}>
+                <ScanLine />
+                {row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}
+              </button>
             </>
+          )}
+          {row.addable && !row.match && (
+            <button
+              disabled={connected && preview.status.checking}
+              onClick={() => (connected ? act('add', row) : setup())}
+            >
+              <CloudDownload />
+              {connected ? 'Add to Real-Debrid' : 'Connect Real-Debrid'}
+            </button>
+          )}
+          {!row.playable && !row.addable && (
+            <p>
+              {row.protocol === 'usenet'
+                ? 'Usenet results are browse-only.'
+                : 'No direct stream or usable torrent was supplied for this file.'}
+            </p>
           )}
         </div>
       )}

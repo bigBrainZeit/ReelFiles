@@ -28,7 +28,7 @@ If an update fails, check folder permissions and free space. You can also quit a
 
 ## Connect and browse
 
-The opening movie has illustrative results. Nothing is sent to your configured indexers until you request a search. The poster and backdrop load from MetaHub. Name and episode lookups use Cinemeta, and selected titles go to enabled sources.
+Home starts with an empty search. Click **ReelFiles** to return there, or use **Browse** to return to your current comparison. Name and episode lookups use Cinemeta. When you select a movie or episode, ReelFiles loads artwork from MetaHub and requests files from your enabled sources.
 
 1. In **Sources → Quick Add**, select **Indexers** and search by name or description. Use **Show all** to expand the selection. Torrentio, Comet, MediaFusion and SK/CZ Torrents are independent connections. Public Domain Movies, Magnetar and TorrentClaw also provide catalogs. Some results overlap across providers. ReelFiles keeps your Real-Debrid key separate. For a [custom Torrentio configuration](https://torrentio.strem.fun/configure) or another Stremio add-on, paste the HTTPS or `stremio://` manifest link under **Custom connection → Direct add-on**. The **AIOStreams** tab accepts your aggregator profile separately. Its upstream filters apply only to that connection.
 2. Optionally select **Prowlarr** and provide its base URL and API key. Movies and series include Prowlarr results from a text search, which can include loosely related titles. Select **All files** for a general query across enabled Prowlarr indexers. Usenet entries are browse-only.
@@ -124,6 +124,12 @@ For development, install Node.js 24.13 or later with npm and run `npm ci` in the
 - `npm start` builds and serves the [browser version](http://127.0.0.1:4377). Press Ctrl+C to stop it. Both launch modes bind to 127.0.0.1 and accept a `PORT` environment variable.
 - `npm run check` checks formatting, runs tests and builds the client.
 - Install a test browser with `npx playwright-core install chromium --only-shell`, then use `npm run test:ui` for the local provider scenarios. After packaging, `node --test test/desktop.e2e.js` starts the native artifact for this OS with a temporary profile.
+
+## Create a local demo
+
+After `npm ci`, run `npm run demo` or give the comparison a title with `npm run demo -- "My Movie"`. Double-click `demo-local/ReelFiles.html` to open it offline. Run the command again to replace that file.
+
+The demo generates fictional files for sorting, filtering and viewing track details. It uses no credentials, providers or media. The generator is a development tool. Git ignores the generated folder, and the browser build and desktop packages exclude it.
 
 ## Release builds
 

@@ -567,10 +567,10 @@ export function CastForm({ row, close, submit }) {
       >
         <label>
           Stremio video ID
-          <input value={id} onChange={(e) => setId(e.target.value)} placeholder="movie/tt0120737" required />
+          <input value={id} onChange={(e) => setId(e.target.value)} placeholder="movie/tt1234567" required />
         </label>
         <p>
-          Use movie/tt0120737 or series/tt0903747:1:1. This replaces any previous cast for the same video.
+          Use movie/tt1234567 or series/tt0903747:1:1. This replaces any previous cast for the same video.
         </p>
         <button className="primary" disabled={!id.trim()}>
           <Cast />

@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import './style.css'
-import { api, example, samples, Modal, Spin, ErrorNote } from './common.jsx'
+import { api, Modal, Spin, ErrorNote } from './common.jsx'
 import { comparison, useNavigation } from './navigation.js'
 import { Downloads } from './Downloads.jsx'
 import { Watch } from './Watch.jsx'
@@ -33,7 +33,7 @@ import { Files } from './Files.jsx'
 import { Connections, CastForm } from './Connections.jsx'
 import { Details, Library, Torrent } from './Details.jsx'
 
-function Header({ page, go, browse, state, nav }) {
+function Header({ page, go, search, state, nav }) {
   return (
     <header className="top">
       <div className="contain nav">
@@ -78,7 +78,7 @@ function Header({ page, go, browse, state, nav }) {
             </button>
           ))}
         </nav>
-        <Search key={nav.route.index} browse={browse} snapshot={nav.route.search} />
+        {search}
         <button
           className={'rd ' + (state.connected ? 'online' : '')}
           onClick={() => go('Sources')}
@@ -94,7 +94,36 @@ function Header({ page, go, browse, state, nav }) {
   )
 }
 
-function Hero({ changeEpisode, title, preview, setup, states, liveSearch, saved, savedList }) {
+function Home({ search, go, savedList, connected }) {
+  return (
+    <div className="home contain">
+      <FilesIcon className="large" />
+      <h1>Find files</h1>
+      <p>
+        {connected
+          ? 'Search for a movie or series to compare files from your sources.'
+          : 'Connect an indexer to compare files, or explore a catalog first.'}
+      </p>
+      {search}
+      <div className="wrap">
+        <button className={connected ? '' : 'primary'} onClick={() => go('Sources')}>
+          <Layers3 />
+          {connected ? 'Manage sources' : 'Add source'}
+        </button>
+        <button onClick={() => go('Catalogs')}>
+          <LayoutGrid />
+          Browse catalogs
+        </button>
+        <button onClick={savedList}>
+          <Bookmark />
+          Favorites &amp; history
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Hero({ changeEpisode, title, setup, states, saved, savedList }) {
   const general = title.type === 'general'
   const split = title.name.indexOf(': ')
   return (
@@ -172,32 +201,23 @@ function Hero({ changeEpisode, title, preview, setup, states, liveSearch, saved,
                 Change episode
               </button>
             )}
-            {!preview && <StarButton saved={saved} item={bookmark(title)} />}
+            <StarButton saved={saved} item={bookmark(title)} />
             <button onClick={savedList}>
               <Bookmark />
               Favorites &amp; history
             </button>
           </div>
-          {preview ? (
-            <div className="preview">
-              Sample results <i />
-              <button className="text" onClick={liveSearch || setup}>
-                {liveSearch ? 'Search connected sources' : 'Connect sources'} <ArrowRight />
-              </button>
-            </div>
-          ) : (
-            <div className="preview">
-              {Object.values(states).map((s) => (
-                <span key={s.id}>
-                  {s.label} · {s.loading ? '…' : s.error ? 'Failed' : s.count}
-                </span>
-              ))}
-              <button className="text" onClick={setup}>
-                <Plus />
-                Add source
-              </button>
-            </div>
-          )}
+          <div className="source-counts">
+            {Object.values(states).map((s) => (
+              <span key={s.id}>
+                {s.label} · {s.loading ? '…' : s.error ? 'Failed' : s.count}
+              </span>
+            ))}
+            <button className="text" onClick={setup}>
+              <Plus />
+              Add source
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -243,7 +263,7 @@ function App() {
   const nav = useNavigation(leave, () => status.testing, dismissPlayback)
   const { route, latest, push, redraw } = nav
   const { page, view } = route
-  const { title, rows, states, preview, version } = view
+  const { title, rows, states, version } = view
   const providerKey = JSON.stringify(
     state?.sources.filter((s) => s.kind !== 'catalog').map((s) => [s.id, s.enabled]),
   )
@@ -281,7 +301,7 @@ function App() {
     push({ page: p, scroll: nav.scrollFor(p) })
   }
   useEffect(() => {
-    if (page === 'Browse' && !preview && state && view.providers !== providerKey) browse(title, null, true)
+    if (page === 'Browse' && title && state && view.providers !== providerKey) browse(title, null, true)
   }, [page, view, providerKey])
   function reopen({ search, file }) {
     showSaved(false)
@@ -427,31 +447,38 @@ function App() {
     }
   }
   if (!state) return <div className="wait">{error ? <ErrorNote message={error} /> : <Spin />}</div>
+  const home = page === 'Browse' && !title
+  const search = <Search key={route.index} browse={chooseTitle} snapshot={route.search} />
   return (
     <>
-      <Header {...{ page, go, state, nav }} browse={chooseTitle} />
+      <Header {...{ page, go, state, nav }} search={!home && search} />
       <main>
         {state.settingsWarning && (
           <p className="notice contain" role="alert">
             {state.settingsWarning}
           </p>
         )}
-        {page === 'Browse' && (
+        {home && (
+          <Home
+            search={search}
+            go={go}
+            savedList={() => showSaved(true)}
+            connected={state.sources.some((s) => s.enabled && s.kind !== 'catalog')}
+          />
+        )}
+        {page === 'Browse' && title && (
           <>
             <Hero
-              {...{ title, preview, states, setup, saved }}
+              {...{ title, states, setup, saved }}
               changeEpisode={() => setSeriesChoice(title)}
               savedList={() => showSaved(true)}
-              liveSearch={
-                state.sources.some((s) => s.enabled && s.kind !== 'catalog') ? () => browse(title) : null
-              }
             />
             <div className="contain">
               <Files
                 key={version}
                 preferences={view.preferences}
                 retry={(s) => loadSource(view, s)}
-                rows={preview ? samples : status.results}
+                rows={status.results}
                 status={status}
                 general={title.type === 'general'}
                 reload={() => browse(title, null, true)}
@@ -462,7 +489,7 @@ function App() {
                   working,
                   replace,
                 }}
-                {...{ preview, setup, states }}
+                {...{ setup, states }}
               />
             </div>
           </>

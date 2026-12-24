@@ -14,7 +14,6 @@ import {
   File,
   RefreshCw,
   Plus,
-  ChevronRight,
   RotateCw,
   TriangleAlert,
 } from 'lucide-react'
@@ -47,7 +46,7 @@ function Select({ label, options, value, change, format = (x) => x }) {
   )
 }
 
-function Filters({ rows, f, set }) {
+function Filters({ rows, f, set, live }) {
   const values = (key) => variants([f[key], ...rows.map((r) => r[key])]).sort()
   const codes = (key) =>
     variants(['sk', 'cs', 'en', f[key], ...rows.flatMap((row) => row[key].map((t) => t.lang))])
@@ -159,9 +158,9 @@ function Filters({ rows, f, set }) {
             onChange={(e) => field('max', e.target.value)}
           />
         </label>
-        {tick('ready', 'Playable links only')}
-        {!rows[0]?.sample && (
+        {live && (
           <>
+            {tick('ready', 'Playable links only')}
             {tick('library', 'In RD library')}
             <Select
               label="RD cache"
@@ -201,11 +200,8 @@ function Tracks({ row, sub = false }) {
 
 function FileRow({ row, actions, checkbox }) {
   const { detail, act, working } = actions
-  const name = row.sample
-    ? (row.edition === 'extended' ? 'Extended Edition' : 'Theatrical Edition') + ' · ' + row.format
-    : row.file
   return (
-    <tr className={row.sample ? 'sample' : 'live'}>
+    <tr>
       <td className="filecell">
         <div className="pick-file">
           {checkbox(row)}
@@ -214,21 +210,21 @@ function FileRow({ row, actions, checkbox }) {
               {row.resolution === 2160 ? '4K' : row.resolution ? quality(row.resolution) : <File />}
             </span>
             <span className="filenamebody">
-              <strong>{name}</strong>
+              <strong>{row.file}</strong>
               <small>
                 {[
                   row.source,
                   row.indexer !== row.source && row.indexer,
                   row.seeders != null && row.seeders + (row.seeders === 1 ? ' seeder' : ' seeders'),
-                  row.sample ? 'MKV' : row.edition,
-                  row.sample ? '' : row.format,
+                  row.edition,
+                  row.format,
                   row.codec,
                   row.hdr,
                   row.audioFormats,
                   row.channels,
                   row.rdCached == null &&
                     (row.cached === true ? 'Source cached' : row.cached === false ? 'Source uncached' : ''),
-                  actions.inspection.failed.has(row.id) &&
+                  actions.inspection?.failed.has(row.id) &&
                     row.evidence !== 'inspected' &&
                     'Inspection unavailable',
                   row.savedInspection && 'Saved inspection',
@@ -237,7 +233,7 @@ function FileRow({ row, actions, checkbox }) {
                   .filter(Boolean)
                   .join('  ·  ')}
               </small>
-              {!row.sample && (row.addable || row.cachedRD != null) && (
+              {(row.addable || row.cachedRD != null) && (
                 <span className={'rd-badge ' + (row.match || row.cachedRD === true ? 'good' : 'muted')}>
                   {row.rdLabel}
                   {!row.match &&
@@ -261,15 +257,6 @@ function FileRow({ row, actions, checkbox }) {
         <div className="actions">
           {working === row.id ? (
             <Spin />
-          ) : row.sample ? (
-            <button
-              className="icon"
-              title="Preview file details"
-              aria-label="Preview file details"
-              onClick={() => detail(row)}
-            >
-              <ChevronRight />
-            </button>
           ) : (
             <>
               {row.playable && (
@@ -330,7 +317,6 @@ export function Files({
   states = {},
   setup,
   actions,
-  preview,
   general = false,
 }) {
   const [f, set] = useState(preferences.f || baseFilters),
@@ -359,7 +345,7 @@ export function Files({
   }
   return (
     <div className={'workspace ' + (show ? 'show' : '')}>
-      <Filters rows={rows} f={f} set={set} />
+      <Filters rows={rows} f={f} set={set} live={!!status} />
       <div className="comparison">
         <div className="toolbar">
           <h2>
@@ -402,7 +388,7 @@ export function Files({
             </select>
             <ChevronDown />
           </label>
-          {!preview && (
+          {reload && (
             <button
               disabled={pending.length > 0}
               onClick={reload}
@@ -414,9 +400,9 @@ export function Files({
             </button>
           )}
         </div>
-        {!preview && <AvailabilityBar status={status} rows={rows} />}
+        {status && <AvailabilityBar status={status} rows={rows} />}
         <Bulk selection={selection} />
-        <InspectionBar rows={rows} visible={data} inspection={actions.inspection} preview={preview} />
+        {actions.inspection && <InspectionBar rows={rows} visible={data} inspection={actions.inspection} />}
         {pending.length > 0 && (
           <div className="hint">
             <Spin />

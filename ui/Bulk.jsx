@@ -13,7 +13,7 @@ export function useSelection(rows, preferences) {
   React.useLayoutEffect(() => {
     if (preferences) preferences.picked = picked
   }, [picked, preferences])
-  const ready = rows.filter((r) => r.playable && !r.sample)
+  const ready = rows.filter((r) => r.playable)
   const unique = new Set(),
     duplicate = new Set()
   for (const row of ready) {
@@ -26,8 +26,7 @@ export function useSelection(rows, preferences) {
   const selected = ready.filter((r) => chosen.has(keyOf(r)))
   function checkbox(row) {
     return (
-      row.playable &&
-      !row.sample && (
+      row.playable && (
         <input
           type="checkbox"
           aria-label={'Select ' + row.file}

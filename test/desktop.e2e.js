@@ -28,6 +28,8 @@ test(
     try {
       const page = await desktop.firstWindow()
       page.setDefaultTimeout(6000)
+      await page.getByRole('heading', { name: 'Find files' }).waitFor()
+      assert.equal(await page.locator('.poster, .backdrop, .workspace').count(), 0)
       await page.getByRole('button', { name: 'App updates' }).click()
       await page.getByText('Installed version · ReelFiles ' + pkg.version).waitFor()
       const status = await page.evaluate(() => window.reelUpdates.status())

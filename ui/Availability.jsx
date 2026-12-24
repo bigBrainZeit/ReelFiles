@@ -115,7 +115,7 @@ export function useAvailability(state, version, rows, pending) {
     [rows, checker, cache],
   )
   function annotate(row) {
-    if (row.transferId || row.sample) return row
+    if (row.transferId) return row
     const match = connected && library[row.hash]
     const report = checker && cache[row.hash]
     const live = connected && observations[row.hash]
