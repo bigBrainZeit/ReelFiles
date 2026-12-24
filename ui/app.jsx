@@ -412,6 +412,7 @@ function App() {
       }
       if (action === 'add') {
         detail(null)
+        revise((n) => n + 1)
         open(data.id, row)
         status.check()
       }
@@ -525,6 +526,12 @@ function App() {
           key={torrent.id}
           id={torrent.id}
           target={torrent.target}
+          measured={measured}
+          additional={(id, target) => {
+            revise((n) => n + 1)
+            status.check()
+            open(id, target)
+          }}
           detail={detail}
           close={() => open(null)}
           changed={(data) => {

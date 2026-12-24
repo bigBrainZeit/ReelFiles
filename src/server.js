@@ -164,9 +164,19 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
     }
   }
 
+  async function torrentInput(item) {
+    if (recentGrab?.item === item) return recentGrab.file
+    const file = await getTorrent(
+      item,
+      sources.find((s) => s.id === item.sourceId),
+    )
+    if (item.data.hash && Buffer.isBuffer(file)) await readTorrent(file, item.data.hash)
+    return file
+  }
+
   let operation
   async function api(route, body) {
-    const changesTransfer = ['account', 'add', 'select', 'delete', 'live-test'].includes(route)
+    const changesTransfer = ['account', 'add', 'additional', 'select', 'delete', 'live-test'].includes(route)
     if (operation === 'live-test' && ['matches', 'torrent', 'library'].includes(route))
       throw new Problem('A live test is running. Refresh after cleanup.')
     if (!changesTransfer) return handle(route, body)
@@ -314,6 +324,33 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         library = null
         return rd().testTorrent(item.data.hash)
       }
+      case 'additional': {
+        const original = get(body.id)
+        const row = original.data
+        if (original.sourceId !== 'rd' || !row.hash || row.selected || body.confirm !== true)
+          throw new Problem('Confirm an unselected file in a completed transfer.')
+        const account = rd()
+        const current = await account.info(row.transferId)
+        if (
+          current.id !== row.transferId ||
+          infoHash(current.hash) !== row.hash ||
+          current.status !== 'downloaded' ||
+          !current.files.some((f) => f.id === row.fileId && f.path === row.file && !f.selected)
+        )
+          throw new Problem('The original transfer changed. Refresh its files.')
+        const item = body.source ? get(body.source) : null
+        if (item && item.data.hash !== row.hash) throw new Problem('This result does not match the transfer.')
+        const file = item ? await torrentInput(item) : 'magnet:?xt=urn:btih:' + row.hash
+        const { id } = await account.add(file)
+        library = null
+        if (!id || id === current.id)
+          throw new Problem(
+            'Real-Debrid did not create a separate transfer. The original was kept. Try a different source.',
+          )
+        const context = transfers.get(current.id) || item?.data.video
+        if (context) transfers.set(id, context)
+        return { id }
+      }
       case 'add': {
         const item = get(body.id)
         if (!config.token) throw new Problem('Connect Real-Debrid first.')
@@ -322,15 +359,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         const account = rd()
         item.adding = true
         try {
-          const file =
-            recentGrab?.item === item
-              ? recentGrab.file
-              : await getTorrent(
-                  item,
-                  sources.find((s) => s.id === item.sourceId),
-                )
-          if (item.data.hash && Buffer.isBuffer(file) && recentGrab?.item !== item)
-            await readTorrent(file, item.data.hash)
+          const file = await torrentInput(item)
           if (account.token !== config.token) throw new Problem('Account changed. Try again.')
           const { id } = await account.add(file)
           if (account.token !== config.token)

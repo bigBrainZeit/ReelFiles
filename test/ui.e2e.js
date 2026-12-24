@@ -478,6 +478,26 @@ test('background download can be cancelled across navigation without starting a 
   assert(calls.includes('cancelled'))
 })
 
+test('partial transfer offers a separate confirmed add and keeps the original', async (t) => {
+  const { page, click, calls } = await start(t)
+  await click('Sources')
+  await page.getByLabel('Real-Debrid API token').fill('mock')
+  await click('Connect')
+  await page.getByText('Connected', { exact: true }).waitFor()
+  await click('Library')
+  await page.getByPlaceholder('Search all transfers…').fill('hidden')
+  await page.getByText('A hidden result').click()
+  page.once('dialog', (d) => d.dismiss())
+  await click('Add separately')
+  assert(!calls.includes('/torrents/addMagnet'))
+  page.once('dialog', (d) => d.accept())
+  await click('Add separately')
+  await page.getByText('Matching file shown first.').waitFor()
+  assert((await page.locator('dialog .entry').first().innerText()).includes('Second.S01E02'))
+  assert.equal(calls.filter((s) => s === '/torrents/addMagnet').length, 1)
+  assert(!calls.some((s) => s.includes('delete') || s.includes('selectFiles')))
+})
+
 test('retry a failed source without replaying the title search', async (t) => {
   const { page, click, field } = await start(t)
   let lookups = 0

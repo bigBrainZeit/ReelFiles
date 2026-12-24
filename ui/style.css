@@ -1619,6 +1619,10 @@ details[open] summary {
 .travel .icon:disabled {
   opacity: 0.35;
 }
+.pack-entry .extra-transfer {
+  flex: 0 0 auto;
+  max-width: 110px;
+}
 .inside progress {
   width: 100%;
   accent-color: var(--accent);

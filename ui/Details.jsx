@@ -358,7 +358,32 @@ export function Library({ connected, active, scroll, setup, open, revision, save
   )
 }
 
-export function Torrent({ id, target, close, detail, changed }) {
+export function Torrent({ id, target, close, detail, changed, measured, additional }) {
+  const active = React.useRef(true)
+  async function addSeparate(row) {
+    if (
+      !confirm(
+        'Request a separate transfer for “' +
+          row.file +
+          '”? The existing transfer will be kept. Choose files before starting the new transfer.',
+      )
+    )
+      return
+    wait(true)
+    setError('')
+    try {
+      const result = await api('additional', {
+        id: row.id,
+        confirm: true,
+        source: target?.addable && target.hash === row.hash ? target.id : undefined,
+      })
+      if (active.current) additional(result.id, { ...row, transferId: result.id })
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      wait(false)
+    }
+  }
   const [torrent, setTorrent] = useState(),
     [checked, choose] = useState([]),
     [error, setError] = useState(''),
@@ -387,14 +412,21 @@ export function Torrent({ id, target, close, detail, changed }) {
     wait(true)
     setError('')
     try {
-      if (select) await api('select', { id, ids: checked })
-      const next = await api('torrent', { id })
+      if (select) {
+        await api('select', { id, ids: checked })
+        changed()
+      }
+      const next = await api('torrent', { id, video: target?.video, hash: target?.hash })
+      if (!active.current) return
       const basename = (path) => path.split(/[\\/]/).at(-1)
       if (target) {
-        const matches = next.files.filter((f) =>
-          target.fileId != null
-            ? f.fileId === target.fileId && f.file === target.file
-            : basename(f.file) === basename(target.file),
+        const matches = next.files.filter(
+          (f) =>
+            (!target.hash || next.hash === target.hash) &&
+            (target.fileId != null
+              ? f.fileId === target.fileId && f.file === target.file
+              : basename(f.file) === basename(target.file) &&
+                (!target.exactBytes || !f.bytes || f.bytes === target.exactBytes)),
         )
         if (matches.length === 1) {
           const file = matches[0]
@@ -403,9 +435,9 @@ export function Torrent({ id, target, close, detail, changed }) {
           if (!torrent && target.fileId != null && file.playable) detail(file)
         }
       }
+      choose(checked.filter((n) => next.files.some((f) => f.fileId === n)))
       setTorrent(next)
       selection.set([])
-      if (select) changed()
     } catch (e) {
       setError(e.message)
     } finally {
@@ -413,11 +445,15 @@ export function Torrent({ id, target, close, detail, changed }) {
     }
   }
   useEffect(() => {
+    active.current = true
     refresh()
+    return () => {
+      active.current = false
+    }
   }, [id])
   const selecting = torrent?.status === 'waiting_files_selection'
   return (
-    <Modal title="Real-Debrid files" close={close}>
+    <Modal title="Real-Debrid files" close={close} locked={busy && !!torrent}>
       <ErrorNote message={error} />
       {torrent && (
         <>
@@ -431,6 +467,12 @@ export function Torrent({ id, target, close, detail, changed }) {
               {torrent.match
                 ? 'Matching file shown first.'
                 : 'No unique filename match. Check the files in this torrent.'}
+            </p>
+          )}
+          {torrent.status === 'downloaded' && torrent.files.some((f) => !f.selected) && (
+            <p className="notice">
+              Only selected files are available. You can request a separate transfer for a missing file
+              without removing this one.
             </p>
           )}
           <Bulk selection={selection} />
@@ -461,7 +503,7 @@ export function Torrent({ id, target, close, detail, changed }) {
             ) : (
               <div className="entry pack-entry" key={row.id}>
                 {selection.checkbox(row)}
-                <button disabled={!row.playable} onClick={() => detail(row)}>
+                <button disabled={!row.playable || busy} onClick={() => detail(measured[row.id] || row)}>
                   <div>
                     {row.file}
                     <small>
@@ -472,6 +514,11 @@ export function Torrent({ id, target, close, detail, changed }) {
                   </div>
                   {row.playable && <ChevronRight />}
                 </button>
+                {!row.selected && row.hash && torrent.status === 'downloaded' && (
+                  <button className="text extra-transfer" disabled={busy} onClick={() => addSeparate(row)}>
+                    Add separately
+                  </button>
+                )}
               </div>
             ),
           )}

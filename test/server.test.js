@@ -946,6 +946,27 @@ test('malformed settings are preserved while a temporary session stays usable', 
   assert.equal(readFileSync(configPath, 'utf8'), '{invalid')
 })
 
+test('a separate transfer requires a confirmed missing file and never removes or selects the original', async (t) => {
+  const { call, stream, calls } = await setup(t)
+  const {
+    rows: [row],
+  } = await stream()
+  await call('account', { token: 'user' })
+  const transfer = await call('add', row)
+  await call('select', { ...transfer, ids: [24] })
+  const { files } = await call('torrent', transfer)
+  calls.length = 0
+  await call('additional', { id: files[0].id }, 400)
+  await call('additional', { id: files[1].id, confirm: true }, 400)
+  assert.equal(calls.length, 0)
+  const result = await call('additional', { id: files[0].id, confirm: true }, 400)
+  assert.match(result.error, /original was kept/)
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    ['/torrents/info/RD1', '/torrents/addMagnet'],
+  )
+})
+
 test('download tickets count original bytes, stop on cancel and accept a large ZIP selection', async (t) => {
   const { app, call, stream } = await setup(t)
   const {
