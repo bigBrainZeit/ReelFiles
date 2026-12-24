@@ -74,7 +74,7 @@ function MediaFacts({ row }) {
   )
 }
 
-export function Details({ row, close, act, setup, connected, working, star, desktop, preview, inspecting }) {
+function FileInfo({ row, star, preview }) {
   const trackList = (items) =>
     items.map((t, i) => (
       <span className="track" key={i}>
@@ -95,7 +95,7 @@ export function Details({ row, close, act, setup, connected, working, star, desk
       </span>
     ))
   return (
-    <Modal title="File details" close={close} locked={preview?.status.testing}>
+    <div className="file-info">
       <h3 className="break">{row.file}</h3>
       <p>
         {[
@@ -155,15 +155,28 @@ export function Details({ row, close, act, setup, connected, working, star, desk
           file.
         </p>
       )}
-      {row.playable && <p>Inspection reads up to 16 MiB. Opening a link can start a provider transfer.</p>}
+    </div>
+  )
+}
+
+export function Details({ row, close, act, setup, connected, working, star, desktop, preview, inspecting }) {
+  return (
+    <Modal title="File details" close={close} locked={preview?.status.testing}>
+      <FileInfo row={row} star={star} preview={preview} />
       {preview?.status.testing ? (
         <p>Keep ReelFiles open while the temporary transfer is checked and removed.</p>
-      ) : working ? (
-        <p>
-          <Spin /> {working === row.id ? 'Working…' : 'Another file action is in progress…'}
-        </p>
       ) : (
-        <div className="line wrap">
+        <fieldset className="line wrap file-actions" disabled={!!working} aria-label="File actions">
+          {working ? (
+            <p role="status">
+              <Spin /> {working === row.id ? 'Working…' : 'Another file action is in progress…'}
+            </p>
+          ) : (
+            row.playable && (
+              <p>Inspection reads up to 16 MiB. Opening a link can start a provider transfer.</p>
+            )
+          )}
+
           {row.playable && (
             <>
               <button className="primary" onClick={() => act('watch', row)}>
@@ -209,7 +222,7 @@ export function Details({ row, close, act, setup, connected, working, star, desk
                 : 'No direct stream or usable torrent was supplied for this file.'}
             </p>
           )}
-        </div>
+        </fieldset>
       )}
     </Modal>
   )

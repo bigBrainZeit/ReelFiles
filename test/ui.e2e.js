@@ -520,6 +520,48 @@ test('favorite resolves the second identically named result and keeps a zero-cou
   await page.getByText('240p').first().waitFor()
 })
 
+test('Watch remains in reach through inspection and plays the same file immediately afterwards', async (t) => {
+  const { page, search } = await start(t)
+  await search()
+  await page.setViewportSize({ width: 480, height: 520 })
+  await page.locator('.filename').first().click()
+  const details = page.getByRole('dialog')
+  const watch = details.getByRole('button', { name: 'Watch', exact: true })
+  const release = Promise.withResolvers()
+  await page.route('**/api/inspect', async (route) => {
+    await release.promise
+    await route.continue()
+  })
+  const plays = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/play')) plays.push(request.postDataJSON().id)
+  })
+  const original = await watch.elementHandle()
+  const pending = page.waitForRequest('**/api/inspect')
+  await details.getByRole('button', { name: 'Inspect tracks' }).click()
+  const { id } = (await pending).postDataJSON()
+  const busy = await original.evaluate((button) => button.isConnected && button.matches(':disabled'))
+  release.resolve()
+  await details.getByText('Inspected with MediaInfo.').waitFor()
+  assert(busy, 'Keep Watch mounted and disabled during inspection')
+  assert(
+    await original.evaluate((button) => {
+      const box = button.getBoundingClientRect()
+      return (
+        button.isConnected &&
+        !button.matches(':disabled') &&
+        button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      )
+    }),
+    'Watch moved out of the visible dialog after inspection',
+  )
+  await watch.click()
+  await page.waitForFunction(() => document.querySelector('video')?.textTracks[0]?.cues?.length)
+  assert.deepEqual(plays, [id])
+  await page.keyboard.press('Escape')
+  await watch.waitFor()
+})
+
 test('actual MKV text is selectable and failed media cannot save an error document', async (t) => {
   const { page, click, search } = await start(t)
   await search()

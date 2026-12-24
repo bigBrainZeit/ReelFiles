@@ -867,6 +867,7 @@ dialog,
 }
 .page > *,
 .inside > *,
+.file-info > *,
 .card > * {
   margin-bottom: 20px;
 }
@@ -881,6 +882,7 @@ dialog,
   padding: 22px;
 }
 .card > :last-child,
+.file-info > :last-child,
 .inside > :last-child {
   margin-bottom: 0;
 }
@@ -1097,6 +1099,32 @@ dialog::backdrop {
 }
 .inside {
   padding: 23px;
+}
+.inside:has(> .file-info) {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.file-info {
+  overflow: auto;
+  min-height: 7rem;
+  padding: 4px;
+  margin: -4px -4px 14px;
+}
+.file-actions {
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 14px 0 0;
+}
+.file-actions p {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.file-actions svg {
+  vertical-align: middle;
 }
 .inside h3,
 .break,
