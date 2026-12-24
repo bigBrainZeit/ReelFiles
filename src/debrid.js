@@ -179,3 +179,13 @@ export function torrentFiles(info) {
     link: valid && f.selected ? info.links[index++] : null,
   }))
 }
+
+export function fileVideo(video, file, count) {
+  if (!video) return ''
+  if (video.startsWith('movie/')) return count === 1 ? video : ''
+  const base = video.split(':')[0]
+  const name = file.split(/[\\/]/).at(-1)
+  const match = /(?:^|[^a-z0-9])s(\d{1,4})[ ._-]*e(\d{1,5})(?![a-z0-9]|[ ._-]*e\d|[-+]\d)/i.exec(name)
+  if (!match || !+match[2] || (name.match(/s\d+[ ._-]*e\d+/gi) || []).length !== 1) return ''
+  return base + ':' + Number(match[1]) + ':' + Number(match[2])
+}

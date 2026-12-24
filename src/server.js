@@ -18,7 +18,7 @@ import {
 } from './sources.js'
 import { presets } from './presets.js'
 import { describe } from './metadata.js'
-import { Debrid, torrentFiles, transfer } from './debrid.js'
+import { Debrid, torrentFiles, transfer, fileVideo } from './debrid.js'
 import { checkCache, connectChecker, infoHash, publicPreview, readTorrent } from './torrents.js'
 import { captions } from './captions.js'
 import { downloads } from './downloads.js'
@@ -394,7 +394,11 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
             selected,
             playable: !!link,
             id: randomUUID(),
-            video: transfers.get(body.id) || '',
+            video: fileVideo(
+              transfers.get(body.id) || (body.hash && infoHash(info.hash) === body.hash ? video : ''),
+              file,
+              info.files.length,
+            ),
           }
           return keep({ data, sourceId: 'rd', transferId: info.id, link })
         })

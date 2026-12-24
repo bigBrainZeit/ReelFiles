@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Debrid } from '../src/debrid.js'
+import { Debrid, fileVideo } from '../src/debrid.js'
 import { cacheHint, infoHash, readTorrent, listedFiles } from '../src/torrents.js'
 import { describe, inspected } from '../src/metadata.js'
 import { withFileInfo } from '../src/fileInfo.js'
@@ -417,6 +417,15 @@ test('a successful inspection supersedes reported tracks for duplicates without 
   assert(!refreshed.savedInspection)
   assert(!matches(same, { ...base, subs: 'sk' }))
   for (const other of [different, approximate, unknownHash]) assert.equal(other.evidence, 'reported')
+})
+
+test('season packs suggest only a single unambiguous episode from each filename', () => {
+  const video = 'series/tt0903747:1:1'
+  assert.equal(fileVideo(video, 'Pack/Second.S01E02.mkv', 3), 'series/tt0903747:1:2')
+  assert.equal(fileVideo(video, 'Special.s00e04.mkv', 2), 'series/tt0903747:0:4')
+  for (const name of ['S01E02E03.mkv', 'S01E02-03.mkv', 'S01E01.S01E02.mkv', 'Extra.mkv', 'S01E02/Intro.mkv'])
+    assert.equal(fileVideo(video, name, 3), '')
+  assert.equal(fileVideo('movie/tt1254207', 'Trailer.mkv', 2), '')
 })
 
 test('measured QHD keeps its quality tier between HD and UHD', () => {

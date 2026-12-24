@@ -14,6 +14,7 @@ import {
   Search,
 } from 'lucide-react'
 import { api, ErrorNote, Spin, CopyButton, Modal } from './common.jsx'
+import { Search as TitleSearch, EpisodePicker } from './Search.jsx'
 import { formatter } from './formatter.js'
 
 function QuickAdd({ attempts, state, initialGroup, openCatalog, adding, busy, change }) {
@@ -541,9 +542,23 @@ export function Connections({ state, setState, back, casts = false, initialGroup
 
 export function CastForm({ row, close, submit }) {
   const [id, setId] = useState(row.video || '')
+  const [series, pick] = useState(null)
   return (
     <Modal title="Cast to Stremio" close={close}>
       <p>{row.file}</p>
+      <p>Confirm the exact title and episode. Search to change the destination.</p>
+      <TitleSearch cast browse={(t) => (t.type === 'series' ? pick(t) : setId('movie/' + t.id))} />
+      {series && (
+        <EpisodePicker
+          series={series}
+          action="Use episode"
+          close={() => pick(null)}
+          choose={(t) => {
+            setId('series/' + t.id + ':' + t.season + ':' + t.episode)
+            pick(null)
+          }}
+        />
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault()
