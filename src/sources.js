@@ -6,9 +6,8 @@ import { describe } from './metadata.js'
 import { bytes, endpoint, jsonRequest, Problem } from './http.js'
 import { presets } from './presets.js'
 
-const cinemeta = 'https://v3-cinemeta.strem.io'
 const imdb = /^tt[0-9]{5,12}$/
-const tmdb = /^tmdb:\d{1,12}$/
+const nativeId = /^(tmdb|tvdb):([1-9]\d{0,11})$/
 const titleTypes = ['movie', 'series']
 const mixedTypes = ['mixed', 'anime', 'Marvel', 'StarWars']
 export const videoKey = /^(movie\/tt\d{5,12}|series\/tt\d{5,12}:\d{1,4}:\d{1,5})$/
@@ -23,29 +22,6 @@ function title(m, type) {
     genres: m.genres,
     rating: m.imdbRating,
   }
-}
-
-export async function titles(type, query) {
-  if (!['movie', 'series'].includes(type)) throw new Problem('Select movies or series.')
-  const id = query.match(/(?:^|imdb\.com\/title\/)(tt\d{5,12})(?:[/?]|$)/)?.[1]
-  if (id) {
-    const data = await jsonRequest(cinemeta + '/meta/' + type + '/' + id + '.json').catch(() => null)
-    return [title(data?.meta || { id }, type)]
-  }
-  const data = await jsonRequest(
-    cinemeta + '/catalog/' + type + '/top/search=' + encodeURIComponent(query) + '.json',
-  )
-  return data.metas.filter((m) => imdb.test(m.id)).map((m) => title(m, type))
-}
-
-export async function episodes(id) {
-  if (!imdb.test(id)) throw new Problem('Invalid series ID.')
-  const { meta } = await jsonRequest(cinemeta + '/meta/series/' + id + '.json')
-  return (meta.videos || []).map((v) => ({
-    season: v.season,
-    episode: v.episode ?? v.number,
-    name: v.name || v.title,
-  }))
 }
 
 function catalogList(c, name) {
@@ -122,24 +98,34 @@ function imdbId(m) {
   return [m?.id, m?.imdb_id, m?.imdbId].find((id) => typeof id === 'string' && imdb.test(id))
 }
 
-export async function catalogTitle(source, type, titleId) {
+export async function catalogTitle(source, type, titleId, metadata) {
   if (
     !source?.enabled ||
-    !source.hasMeta ||
     !source.catalogs?.length ||
     !titleTypes.includes(type) ||
     typeof titleId !== 'string' ||
-    !tmdb.test(titleId)
+    !nativeId.test(titleId)
   )
     throw new Problem('Invalid catalog title.')
-  const { meta } = await jsonRequest(resourceURL(source, 'meta/' + type + '/' + titleId))
-  const id = imdbId(meta)
-  if (!id || meta.id !== titleId || (meta.type && meta.type !== type))
-    throw new Problem('This catalog did not supply an IMDb link for this title.')
-  return { id }
+  const [provider, number] = titleId.split(':')
+  const connected = metadata.state()[provider]
+  if (source.hasMeta && provider === 'tmdb') {
+    try {
+      const { meta } = await jsonRequest(resourceURL(source, 'meta/' + type + '/' + titleId))
+      const id = imdbId(meta)
+      if (id && meta.id === titleId && (!meta.type || meta.type === type)) return { id }
+    } catch (error) {
+      if (!connected) throw error
+    }
+  }
+  if (connected) {
+    const { id } = await metadata.title({ type, [provider + 'Id']: number })
+    return { id }
+  }
+  throw new Problem('This catalog did not supply an IMDb link for this title.')
 }
 
-export async function catalog(source, index, skip = 0, genre = '') {
+export async function catalog(source, index, skip = 0, genre = '', metadata = {}) {
   const list = source?.catalogs?.[index]
   if (!source?.enabled || !Number.isInteger(index) || !list) throw new Problem('Choose an enabled catalog.')
   if (!Number.isSafeInteger(skip) || skip < 0 || (skip && !list.paging))
@@ -163,7 +149,9 @@ export async function catalog(source, index, skip = 0, genre = '') {
     if (!titleTypes.includes(type) || (list.type !== 'mixed' && type !== list.type)) continue
     const id = imdbId(m)
     if (id) items.push({ ...title(m, type), id })
-    else if (source.hasMeta && typeof m?.id === 'string' && tmdb.test(m.id)) {
+    else if (typeof m?.id === 'string' && nativeId.test(m.id)) {
+      const provider = m.id.split(':')[0]
+      if (!metadata[provider] && !(source.hasMeta && provider === 'tmdb')) continue
       const item = title(m, type)
       if (/^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[\w-]+\.(?:png|jpg|webp)$/.test(m.poster))
         item.poster = m.poster

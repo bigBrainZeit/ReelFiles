@@ -28,7 +28,7 @@ If an update fails, check folder permissions and free space. You can also quit a
 
 ## Connect and browse
 
-Home starts with an empty search. Click **ReelFiles** to return there, or use **Browse** to return to your current comparison. Name and episode lookups use Cinemeta. When you select a movie or episode, ReelFiles loads artwork from MetaHub and requests files from your enabled sources.
+Home starts with an empty search. Click **ReelFiles** to return there, or use **Browse** to return to your current comparison. Cinemeta supplies title and episode details without an account. When you select a movie or episode, ReelFiles requests files from your enabled sources while it fetches title details.
 
 1. In **Sources → Quick Add**, select **Indexers** and search by name or description. Use **Show all** to expand the selection. Torrentio, Comet, MediaFusion and SK/CZ Torrents are independent connections. Public Domain Movies, Magnetar and TorrentClaw also provide catalogs. Some results overlap across providers. ReelFiles keeps your Real-Debrid key separate. For a [custom Torrentio configuration](https://torrentio.strem.fun/configure) or another Stremio add-on, paste the HTTPS or `stremio://` manifest link under **Custom connection → Direct add-on**. The **AIOStreams** tab accepts your aggregator profile separately. Its upstream filters apply only to that connection.
 2. Optionally select **Prowlarr** and provide its base URL and API key. Movies and series include Prowlarr results from a text search, which can include loosely related titles. Select **All files** for a general query across enabled Prowlarr indexers. Usenet entries are browse-only.
@@ -41,11 +41,21 @@ Home starts with an empty search. Click **ReelFiles** to return there, or use **
 2. Select a provider and a list. Try **Streaming Catalogs** for a platform, **Film Festivals** for an award, **Star Wars Universe** for a timeline, or **CZ Dabing & Streaming** for Czech recommendations. Where offered, **Filter list** shows the provider’s genres, years, languages or other choices. **Load more** keeps the selected filter.
 3. Pick a movie to compare files. For a series, choose the season and episode first. File searches go to enabled indexers that support the title type. A catalog listing does not establish regional availability, audio or embedded subtitles.
 
-ReelFiles accepts IMDb-linked movies and series, including supported mixed lists. For a TMDB ID it asks the same add-on for the IMDb match when you select the title. TMDB posters can load from image.tmdb.org. If the add-on cannot provide the match, try searching by name. Lists that require a text search, private history or another unsupported parameter stay hidden. To refresh lists and filters stored by an older version, reconnect the add-on with its manifest link.
+ReelFiles accepts IMDb-linked movies and series, including supported mixed lists. For a TMDB ID it first asks the catalog for an IMDb match if the catalog supports metadata. Connected TMDB and TheTVDB providers can resolve their own IDs when a card has no IMDb link. Only the selected card needs a lookup. If there is no IMDb match, try searching by name. Lists that require a text search, private history or another unsupported parameter stay hidden. To refresh lists and filters stored by an older version, reconnect the add-on with its manifest link.
 
 Filter by **Source** to isolate a connection or **Indexer** to isolate a provider reported by an add-on or Prowlarr. Public indexers normally return torrent references. Add a result to Real-Debrid and select a file before inspecting, playing, casting or downloading it.
 
 The app keeps credentials in the local process by default. **Remember connections** encrypts saved connections and the private cast key with OS storage in the desktop app. On desktop startup, readable legacy settings migrate in place. Earlier builds and the standalone browser server cannot open that encrypted file. The browser server warns before saving unencrypted connections. Uncheck Remember to remove a readable saved copy. If settings cannot be opened, ReelFiles leaves the original file alone and allows temporary connections. To start over, quit the app and move `~/.reelfiles/settings.json` to a secure backup location. Active casts and search results are session-only. Results expire after four hours. Provider links can expire sooner.
+
+## Title and episode metadata
+
+Open **Sources → Metadata** to choose a language and fallback order. Optionally enter a [TMDB API key or Read Access Token](https://www.themoviedb.org/settings/api) or a [TheTVDB API key](https://thetvdb.com/api-information) with a subscriber PIN if required. **Save metadata settings** verifies new credentials before applying your changes. Leave connected fields blank to keep them. Use the disconnect controls to remove them. These preferences and keys follow **Remember connections**.
+
+ReelFiles sends the search term or ID to the first configured provider, trying the next on an error or missing match. Cinemeta uses its own language. Artwork can load from MetaHub, TMDB and TheTVDB. Search also accepts IDs such as `tmdb:438631` and `tvdb:81189` with the corresponding service connected and the right movie or series type. File lookups and casting still use IMDb IDs. **All files** searches go straight to Prowlarr.
+
+Open **Title details** for the synopsis, rating, credits, alternate titles, IDs and a trailer where available. Series include season navigation, specials, thumbnails, episode descriptions and air dates. You can enter season and episode numbers manually. The local **Title and episode cache** stores up to 1,000 selected records for 24 hours in `~/.reelfiles/titles.sqlite`, separated by provider and language. This database can reveal titles you opened even with history off. Use **Clear metadata cache** to remove cached details. It leaves favorites, history, file inspections and open comparisons intact.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. [TMDB logo by Travis Bell](https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg), unchanged, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Additional data provided by [TheTVDB](https://thetvdb.com/).
 
 ## Quality sorting
 

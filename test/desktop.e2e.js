@@ -36,6 +36,17 @@ test(
       assert.equal(status.supported, true)
       assert.equal(status.saved, false)
       await page.keyboard.press('Escape')
+      await page.route('**/api/title', (r) =>
+        r.fulfill({
+          json: {
+            name: 'Dune',
+            id: 'tt1160419',
+            type: 'movie',
+            provider: 'Cinemeta',
+            description: 'Desktop metadata fixture',
+          },
+        }),
+      )
       await page.route('**/api/titles', (r) =>
         r.fulfill({
           json: [
@@ -49,6 +60,9 @@ test(
       await field.press('Enter')
       await page.locator('.results .pick').first().click()
       await page.getByRole('heading', { name: 'Dune', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Title details' }).click()
+      await page.getByText('Desktop metadata fixture').waitFor()
+      await page.keyboard.press('Escape')
       await page.keyboard.press('Meta+[')
       await page.getByText('Dune Part Two').waitFor()
       await page.getByRole('button', { name: 'Forward' }).click()

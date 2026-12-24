@@ -16,6 +16,7 @@ import {
 import { api, ErrorNote, Spin, CopyButton, Modal } from './common.jsx'
 import { Search as TitleSearch, EpisodePicker } from './Search.jsx'
 import { formatter } from './formatter.js'
+import { MetadataSettings } from './MetadataSettings.jsx'
 
 function QuickAdd({ attempts, state, initialGroup, openCatalog, adding, busy, change }) {
   const [group, setGroup] = useState(initialGroup)
@@ -206,6 +207,7 @@ export function Connections({ state, setState, back, casts = false, initialGroup
       setState(await api(route, body))
       form?.reset()
       if (body.preset) setAttempts({ ...attempts, [body.preset]: null })
+      return true
     } catch (e) {
       if (body.preset) setAttempts({ ...attempts, [body.preset]: e.message })
       else setError(e.message)
@@ -394,6 +396,7 @@ export function Connections({ state, setState, back, casts = false, initialGroup
           </form>
         )}
       </details>
+      <MetadataSettings {...{ state, busy, change }} />
       <SavedInspections />
       <QuickAdd {...{ attempts, state, initialGroup, openCatalog, adding, busy, change }} />
       {error && (

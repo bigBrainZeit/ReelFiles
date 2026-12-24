@@ -9,6 +9,10 @@ let acknowledge
 const mac = process.platform === 'darwin'
 const externalSites = new Set([
   'https://www.imdb.com',
+  'https://www.themoviedb.org',
+  'https://thetvdb.com',
+  'https://creativecommons.org',
+  'https://www.youtube.com',
   'https://real-debrid.com',
   'https://torrentio.strem.fun',
 ])

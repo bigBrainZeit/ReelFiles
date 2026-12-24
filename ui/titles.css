@@ -1,0 +1,85 @@
+.results .pick > span,
+.inside:has(.episode) header h2,
+.title-details,
+.episode-summary {
+  overflow-wrap: anywhere;
+}
+.results .pick img {
+  flex-shrink: 0;
+  object-fit: cover;
+}
+.season-nav {
+  justify-content: center;
+}
+.season-nav select {
+  appearance: auto;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.episode .line label {
+  min-width: 0;
+  flex: 1;
+}
+.episode-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  line-height: 1.45;
+}
+.episode-summary img {
+  width: 23%;
+  max-width: 126px;
+  height: auto;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  flex-shrink: 0;
+  border-radius: 6px;
+}
+.episode-summary small,
+.episode-description,
+.title-details small {
+  display: block;
+  margin-top: 5px;
+}
+.episode-description {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 430;
+}
+.episode-pick .episode-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.title-details {
+  display: grid;
+  gap: 16px;
+  line-height: 1.55;
+}
+.title-details .episode-summary {
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+}
+.title-details h4 {
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.title-details .wrap {
+  font-size: 13px;
+  gap: 14px;
+}
+@media (max-width: 460px) {
+  .episode .line {
+    flex-wrap: wrap;
+  }
+  .episode .line button {
+    width: 100%;
+  }
+  .episode-summary {
+    gap: 8px;
+  }
+}

@@ -14,6 +14,46 @@ const movie = readFileSync(new URL('./fixtures/slovak.mkv', import.meta.url))
 const dune = { id: 'tt1160419', name: 'Dune', year: 2021, type: 'movie' }
 const series = { id: 'tt0903747', name: 'Breaking Bad', type: 'series' }
 const hash = 'a'.repeat(40)
+async function fixture(address) {
+  const path = new URL(address).pathname
+  const sequel = { ...dune, name: 'Dune Part Two', id: 'tt15239678', year: 2024 }
+  if (path.startsWith('/catalog/')) return { metas: path.includes('/series/') ? [series] : [dune, sequel] }
+  if (path.includes(series.id))
+    return {
+      meta: {
+        ...series,
+        tvdb_id: 81189,
+        videos: [
+          { season: 0, episode: 1, name: 'Special' },
+          {
+            season: 1,
+            episode: 1,
+            name: 'Pilot',
+            description: 'The first episode',
+            released: '2008-01-21',
+            thumbnail: 'https://live.metahub.space/pilot.jpg',
+          },
+          { season: 1, episode: 2, name: 'Next' },
+          { season: 2, episode: 1, name: 'New season' },
+        ],
+      },
+    }
+  if (path.includes(dune.id))
+    return {
+      meta: {
+        ...dune,
+        released: '2021-10-22',
+        runtime: '155 min',
+        director: ['Denis Villeneuve'],
+        moviedb_id: 438631,
+        cast: ['Zendaya'],
+        description: 'A journey to Arrakis.',
+        trailers: [{ source: 'w0HgHet0sxg', type: 'Trailer' }],
+      },
+    }
+  if (path.includes(sequel.id)) return { meta: sequel }
+  return {}
+}
 async function listen(t, server) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -24,7 +64,7 @@ async function listen(t, server) {
   return 'http://127.0.0.1:' + server.address().port
 }
 
-async function start(t) {
+async function start(t, { files, provider } = {}) {
   const calls = []
   let failLibrary = false,
     selected = false
@@ -67,7 +107,8 @@ async function start(t) {
       if (path.startsWith('/stream/'))
         return send({
           streams: [0, 1, 2].map((fileIdx) => ({
-            filename: fileIdx === 2 ? 'Unavailable.mkv' : 'Pack.1080p.mkv',
+            filename: files?.[fileIdx] || (fileIdx === 2 ? 'Unavailable.mkv' : 'Pack.1080p.mkv'),
+            ...(files && { size: 9300000000 }),
             fileIdx,
             infoHash: hash,
             url:
@@ -151,7 +192,7 @@ async function start(t) {
       res.end()
     }),
   )
-  const app = await listen(t, createApp({ rdBase: origin }))
+  const app = await listen(t, createApp({ rdBase: origin, metadataRequest: provider || fixture }))
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1380, height: 850 } })
@@ -160,22 +201,6 @@ async function start(t) {
   t.after(() => assert.deepEqual(errors, []))
   page.setDefaultTimeout(8000)
   await page.route('https://**', (r) => r.abort())
-  await page.route('**/api/titles', (r) =>
-    r.fulfill({
-      json:
-        r.request().postDataJSON().type === 'series'
-          ? [series]
-          : [dune, { ...dune, name: 'Dune Part Two', id: 'tt15239678' }],
-    }),
-  )
-  await page.route('**/api/episodes', (r) =>
-    r.fulfill({
-      json: [
-        { season: 1, episode: 1, name: 'Pilot' },
-        { season: 1, episode: 2, name: 'Next' },
-      ],
-    }),
-  )
   const button = (name) => page.getByRole('button', { name, exact: true })
   const click = (name) => button(name).click()
   const field = page.getByRole('textbox', { name: 'Search', exact: true })
@@ -684,4 +709,136 @@ test('retry a failed source without replaying the title search', async (t) => {
   await click('Retry Studio')
   await page.locator('.filename').first().waitFor()
   assert.equal(lookups, 1)
+})
+
+test('title details, episode summaries and local cache share a comparison', async (t) => {
+  const { page, search, click, field } = await start(t, {
+    files: ['Dune.2021.2160p.mkv', 'Dune.1984.1080p.mkv', 'Unknown.mkv'],
+  })
+  await search()
+  await click('Title details')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('A journey to Arrakis.').waitFor()
+  await dialog.getByText('Denis Villeneuve').waitFor()
+  await dialog.getByText('Zendaya').waitFor()
+  assert.equal(
+    await dialog.getByText('TMDB 438631').getAttribute('href'),
+    'https://www.themoviedb.org/movie/438631',
+  )
+  assert.equal(
+    await dialog.getByText('Watch trailer').getAttribute('href'),
+    'https://www.youtube.com/watch?v=w0HgHet0sxg',
+  )
+  await click('Close')
+  const filter = (name) => page.getByLabel(name, { exact: true })
+  await page.getByLabel('Search type').selectOption('series')
+  await field.fill('Breaking')
+  await field.press('Enter')
+  await page.locator('.pick').first().click()
+  await filter('Choose season').selectOption('0')
+  await dialog.getByText('1. Special').waitFor()
+  await page.route('https://live.metahub.space/pilot.jpg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"/>',
+    }),
+  )
+  await click('Next season')
+  await dialog.getByText('The first episode').waitFor()
+  await page.waitForFunction(() => document.querySelector('.episode-summary img')?.naturalWidth === 160)
+  await click('1. Pilot')
+  await click('Title details')
+  await dialog.getByText('S1 E1 · Pilot').waitFor()
+  await dialog.getByText(/2008-01-21/).waitFor()
+  await click('Close')
+  await click('Sources')
+  await page.locator('.metadata-settings summary').click()
+  await page.getByText('2 cached entries').waitFor()
+  page.once('dialog', (d) => d.accept())
+  await click('Clear metadata cache')
+  await page.getByText('0 cached entries').waitFor()
+})
+
+test('metadata controls validate keys, resolve TVDB results using their native IDs, and apply language and provider changes', async (t) => {
+  const requests = []
+  const { page, click, field } = await start(t, {
+    files: ['Dune.2021.mkv', 'Duna.2021.mkv', 'Placeholder.mkv'],
+    provider: async (address, options) => {
+      const url = new URL(address)
+      requests.push(url.pathname)
+      if (url.pathname === '/v4/login') return { data: { token: 'login-token' } }
+      if (url.pathname === '/v4/search')
+        return {
+          data: [
+            {
+              type: 'movie',
+              tvdb_id: '42',
+              name: 'Dune',
+              remote_ids: [{ sourceName: 'TMDB', id: '438631' }],
+            },
+          ],
+        }
+      if (url.pathname === '/v4/movies/42/extended')
+        return {
+          data: {
+            id: 42,
+            name: 'Dune',
+            year: 2021,
+            remoteIds: [{ id: dune.id, sourceName: 'IMDB' }],
+            translations: { nameTranslations: [{ language: 'slk', name: 'Duna' }] },
+          },
+        }
+      if (url.pathname === '/3/authentication')
+        return { success: options.headers.Authorization === 'Bearer accepted' }
+      if (url.pathname === '/3/find/' + dune.id) return { movie_results: [{ id: 438631 }] }
+      if (url.pathname === '/3/movie/438631')
+        return { id: 438631, title: 'Dune', external_ids: { imdb_id: dune.id }, overview: 'TMDB overview' }
+      return fixture(address)
+    },
+  })
+  await click('Sources')
+  const panel = page.locator('.metadata-settings')
+  const summary = panel.locator('summary')
+  await summary.click()
+  for (const width of [1380, 481, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    assert(
+      await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      'Metadata settings overflow at ' + width,
+    )
+  }
+  await page.setViewportSize({ width: 1380, height: 850 })
+  await panel.getByLabel('Metadata language').selectOption('sk')
+  await panel.getByLabel('Preferred provider').selectOption('tvdb')
+  await panel.getByLabel('TVDB API Key').fill('tvdb-fixture')
+  await panel.getByLabel('TVDB subscriber PIN').fill('subscriber')
+  await click('Save metadata settings')
+  await panel.getByText('Settings applied').waitFor()
+  assert.match(await summary.textContent(), /TVDB · Slovak/)
+  assert.equal(await panel.getByLabel('TVDB API Key').inputValue(), '')
+  await click('Browse')
+  await field.fill('Dune')
+  await field.press('Enter')
+  await page
+    .locator('.results .pick')
+    .getByText(/TVDB 42/)
+    .click()
+  await page.getByRole('heading', { name: 'Duna', exact: true }).waitFor()
+  await page.locator('.filename').first().waitFor()
+  assert.deepEqual(requests, ['/v4/login', '/v4/search', '/v4/movies/42/extended'])
+  await click('Sources')
+  await summary.click()
+  await panel.getByLabel('Disconnect TVDB').check()
+  await panel.getByLabel('TMDB Read Access Token').fill('wrong')
+  await click('Save metadata settings')
+  await page.getByText(/TMDB credentials could not be verified/).waitFor()
+  await click('Close')
+  assert.match(await summary.textContent(), /TVDB · Slovak/)
+  await panel.getByLabel('TMDB Read Access Token').fill('accepted')
+  await click('Save metadata settings')
+  await panel.getByText('Settings applied').waitFor()
+  assert.match(await summary.textContent(), /TMDB · Slovak/)
+  await click('Browse')
+  await click('Title details')
+  await page.getByText('TMDB overview').waitFor()
 })

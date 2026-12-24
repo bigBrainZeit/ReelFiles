@@ -106,6 +106,7 @@ async function setup(t, settings = {}) {
             metas: [
               { id: 'tmdb:1396', name: 'Breaking Bad', poster: 'https://example.invalid/private' },
               { id: 'tmdb:123', imdb_id: 'tt0903747', name: 'Already linked' },
+              { id: 'tvdb:81189', name: 'TVDB series' },
             ],
           })
         case '/discover/meta/movie/tmdb:603.json':
@@ -589,6 +590,37 @@ test('TMDB titles resolve through their own catalog on selection before IMDb sea
   await call('toggle', { id })
   await call('catalog-title', movie, 400)
   assert.equal(calls.length, count)
+})
+
+test('configured metadata providers resolve unlinked catalog cards only when selected', async (t) => {
+  const requests = []
+  const { call, origin } = await setup(t, {
+    metadataRequest: async (address) => {
+      const { pathname } = new URL(address)
+      requests.push(pathname)
+      if (pathname === '/3/authentication') return { success: true }
+      if (pathname === '/v4/login') return { data: { token: 'token' } }
+      if (pathname === '/3/tv/1396')
+        return { id: 1396, name: 'Breaking Bad', external_ids: { imdb_id: 'tt0903747' } }
+      if (pathname === '/v4/series/81189/extended')
+        return { data: { id: 81189, name: 'Breaking Bad', remoteIds: [{ id: 'tt0903747' }] } }
+      throw Error('Unexpected request')
+    },
+  })
+  const {
+    sources: [{ id }],
+  } = await call('source', { address: origin + '/discover/manifest.json' })
+  await call('metadata-settings', { tmdbKey: 'fixture', tvdbKey: 'fixture' })
+  const { items } = await call('catalog', { id, index: 2 })
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ['tmdb:1396', 'tt0903747', 'tvdb:81189'],
+  )
+  assert.deepEqual(requests, ['/3/authentication', '/v4/login'])
+  for (const titleId of ['tmdb:1396', 'tvdb:81189']) {
+    assert.deepEqual(await call('catalog-title', { id, type: 'series', titleId }), { id: 'tt0903747' })
+  }
+  assert.deepEqual(requests.slice(2), ['/3/tv/1396', '/v4/series/81189/extended'])
 })
 
 test('mixed add-ons provide both catalogs and files, restricted to supported types', async (t) => {

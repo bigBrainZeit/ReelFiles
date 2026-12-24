@@ -3,19 +3,11 @@ import { once } from 'node:events'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { settings } from './settings.js'
+import { createTitleService } from './titleService.js'
 import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  connectSource,
-  titles,
-  episodes,
-  search,
-  getTorrent,
-  videoKey,
-  catalog,
-  catalogTitle,
-} from './sources.js'
+import { connectSource, search, getTorrent, videoKey, catalog, catalogTitle } from './sources.js'
 import { presets } from './presets.js'
 import { describe } from './metadata.js'
 import { Debrid, torrentFiles, transfer, fileVideo } from './debrid.js'
@@ -57,16 +49,25 @@ async function input(req, limit = 64000) {
   }
 }
 
-export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, storage } = {}) {
+export function createApp({
+  configPath,
+  castOrigin = '',
+  rdBase,
+  launchPlayer,
+  storage,
+  metadataRequest,
+} = {}) {
   if (
     castOrigin &&
     (endpoint(castOrigin).protocol !== 'https:' || endpoint(castOrigin).origin !== castOrigin)
   )
     throw new Problem('CAST_ORIGIN must be an HTTPS origin without a trailing slash.')
   let preferences, config, sources
+  const metadata = createTitleService(configPath, metadataRequest)
   const ready = settings(configPath, storage).then((data) => {
     preferences = data
     config = data.config
+    metadata.configure(config.metadata)
     sources = config.sources
   })
   let changing = false
@@ -153,6 +154,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         })),
       })),
       connected: !!config.token,
+      metadata: metadata.state(),
       checker: !!config.checker,
       desktop: !!launchPlayer,
       remember: preferences.remember,
@@ -246,15 +248,22 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         invalidate()
         return state()
       }
+      case 'metadata-settings':
+        await metadata.save(body, change)
+        return state()
+      case 'metadata-cache':
+        return metadata.stats(body.clear === true)
+      case 'title':
+        return metadata.title(body)
       case 'titles':
         if (!query) throw new Problem('Enter a search term.')
-        return titles(body.type, query)
+        return metadata.search(body.type, query)
       case 'episodes':
-        return episodes(body.id)
+        return metadata.episodes(body.id, body.season)
       case 'catalog':
-        return catalog(source, body.index, body.skip, body.genre)
+        return catalog(source, body.index, body.skip, body.genre, metadata.state())
       case 'catalog-title':
-        return catalogTitle(source, body.type, body.titleId)
+        return catalogTitle(source, body.type, body.titleId, metadata)
       case 'search': {
         if (!source?.enabled || !query) throw new Problem('Choose an active source and query.')
         const results = await search(source, video, query)
@@ -477,7 +486,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' https://images.metahub.space https://image.tmdb.org data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+      "default-src 'self'; img-src 'self' https://images.metahub.space https://episodes.metahub.space https://live.metahub.space https://image.tmdb.org https://artworks.thetvdb.com data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
     )
     try {
       await ready
@@ -582,6 +591,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
     }
   })
   server.once('close', inspections.close)
+  server.once('close', metadata.close)
   server.testingTorrent = () => operation === 'live-test'
   return server
 }

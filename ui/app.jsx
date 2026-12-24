@@ -28,6 +28,7 @@ import { useInspection } from './Inspection.jsx'
 import { useAvailability } from './Availability.jsx'
 import { useSaved, Saved, StarButton, bookmark } from './Saved.jsx'
 import { Search, EpisodePicker } from './Search.jsx'
+import { TitleDetails } from './TitleDetails.jsx'
 import { Catalogs } from './Catalogs.jsx'
 import { Files } from './Files.jsx'
 import { Connections, CastForm } from './Connections.jsx'
@@ -131,8 +132,8 @@ function Hero({ changeEpisode, title, setup, states, saved, savedList }) {
       {!general && (
         <img
           className="backdrop"
-          key={title.id}
-          src={'https://images.metahub.space/background/medium/' + title.id + '/img'}
+          key={title.background || title.id}
+          src={title.background || 'https://images.metahub.space/background/medium/' + title.id + '/img'}
           alt=""
           onError={(e) => (e.target.hidden = true)}
         />
@@ -143,8 +144,8 @@ function Hero({ changeEpisode, title, setup, states, saved, savedList }) {
         ) : (
           <img
             className="poster"
-            key={title.id + 'poster'}
-            src={'https://images.metahub.space/poster/small/' + title.id + '/img'}
+            key={title.poster || title.id + 'poster'}
+            src={title.poster || 'https://images.metahub.space/poster/small/' + title.id + '/img'}
             alt=""
             onError={(e) => (e.target.hidden = true)}
           />
@@ -179,7 +180,7 @@ function Hero({ changeEpisode, title, setup, states, saved, savedList }) {
           </h1>
           <div className="meta">
             {title.rating && (
-              <span>
+              <span title={title.ratingSource}>
                 <Star />
                 {title.rating}
               </span>
@@ -195,6 +196,7 @@ function Hero({ changeEpisode, title, setup, states, saved, savedList }) {
             )}
           </div>
           <div className="save-tools wrap">
+            {!general && <TitleDetails title={title} />}
             {title.type === 'series' && (
               <button onClick={changeEpisode}>
                 <ListVideo />
@@ -303,6 +305,42 @@ function App() {
   useEffect(() => {
     if (page === 'Browse' && title && state && view.providers !== providerKey) browse(title, null, true)
   }, [page, view, providerKey])
+  const metadataVersion = state?.metadata?.revision
+  useEffect(() => {
+    if (
+      page !== 'Browse' ||
+      !title?.id ||
+      title.type === 'general' ||
+      view.metadataVersion === metadataVersion
+    )
+      return
+    let active = true
+    const { type, id, season, episode } = title
+    view.title = { ...title, loadingMetadata: true, metadataWarning: '' }
+    redraw()
+    api('title', { type, id, season, episode })
+      .then((details) => {
+        if (!active) return
+        const aliases = [...new Set([...(details.aliases || []), title.name])].filter(
+          (name) => name !== details.name && name !== id,
+        )
+        view.title = { ...details, season, episode, aliases }
+        view.metadataVersion = metadataVersion
+        redraw()
+      })
+      .catch(() => {
+        if (!active) return
+        view.title = {
+          ...title,
+          loadingMetadata: false,
+          metadataWarning: 'More details are unavailable. You can still compare files.',
+        }
+        redraw()
+      })
+    return () => {
+      active = false
+    }
+  }, [page, view, metadataVersion])
   function reopen({ search, file }) {
     showSaved(false)
     if (file?.transferId) {

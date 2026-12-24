@@ -159,7 +159,7 @@ function TitleGrid({ id, index, genre, choose, mixed, page, setSelection }) {
             className="title-card"
             key={title.type + '/' + title.id}
             disabled={!!resolving}
-            onClick={() => (title.id.startsWith('tmdb:') ? setResolving(title) : choose(title))}
+            onClick={() => (title.id.startsWith('tt') ? choose(title) : setResolving(title))}
           >
             <div className="catalog-poster">
               {(title.poster || title.id.startsWith('tt')) && (

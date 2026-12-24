@@ -2,10 +2,12 @@ import { randomBytes } from 'node:crypto'
 import { readFile, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { Problem } from './http.js'
+import { validMetadata } from './titleService.js'
 
 function valid(data) {
   return (
     typeof data?.token === 'string' &&
+    (data.metadata === undefined || validMetadata(data.metadata)) &&
     /^[a-f0-9]{48}$/.test(data.castKey) &&
     Array.isArray(data.sources) &&
     data.sources.every(

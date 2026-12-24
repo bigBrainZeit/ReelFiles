@@ -1,0 +1,47 @@
+.metadata-settings fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.metadata-settings section {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.metadata-settings section > * + * {
+  margin-top: 12px;
+}
+.metadata-settings small {
+  display: block;
+  color: var(--muted);
+}
+.metadata-credit {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  line-height: 1.55;
+}
+.metadata-fields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.metadata-fields.pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+}
+.metadata-fields label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  min-width: 0;
+}
+.metadata-fields select {
+  appearance: auto;
+  min-height: 38px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid #303946;
+  border-radius: 9px;
+}
