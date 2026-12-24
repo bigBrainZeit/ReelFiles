@@ -801,7 +801,14 @@ export function Torrent({ id, target, request, act, working, close, detail, chan
               without removing this one.
             </p>
           )}
-          <Bulk selection={selection} />
+          <Bulk
+            selection={selection}
+            selectLabel={
+              selection.ready.length === torrent.files.length
+                ? 'Select all files'
+                : 'Select all available files'
+            }
+          />
           {selection.selected.length === 1 && (
             <fieldset className="line wrap file-actions" disabled={busy || !!working}>
               <FileActions files={selection.selected} run={(action) => run(action, selection.selected)} />

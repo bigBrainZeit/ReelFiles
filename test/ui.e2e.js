@@ -149,6 +149,7 @@ async function start(t, { files, provider, streams, transferFiles } = {}) {
           ],
           links: ['one'],
         })
+      if (path === '/subtitle') return res.end('Folder subtitle fixture')
       if (path === '/media') {
         const match = req.headers.range?.match(/^bytes=(\d+)-(\d*)/)
         if (!match) return res.end(movie)
@@ -757,7 +758,7 @@ test('multi-file and collection filters keep the parent torrent available beside
   await click('Select videos')
   assert(!calls.some((path) => path.includes('selectFiles')))
   await click('Start transfer (2)')
-  await page.getByLabel('Select visible playable files (2)').check()
+  await page.getByLabel('Select all available files (2)').check()
   await page.getByRole('button', { name: /Download ZIP \(2\)/ }).waitFor()
   assert.deepEqual(selections, [[2, 4]])
   assert.equal(calls.filter((path) => path.includes('selectFiles')).length, 1)
@@ -779,6 +780,9 @@ async function openPack(t, options = {}) {
     streams: (origin) => [
       { filename: 'One.mkv', files, infoHash: hash, fileIdx: 0, url: origin + '/media' },
       ...(options.both ? [{ filename: 'Two.mkv', fileIdx: 1, infoHash: hash, url: origin + '/media' }] : []),
+      ...(options.subtitle
+        ? [{ filename: 'Subs/Two.srt', fileIdx: 2, infoHash: hash, url: origin + '/subtitle' }]
+        : []),
     ],
   })
   const { page, click, search } = test
@@ -798,6 +802,46 @@ async function openPack(t, options = {}) {
   return { ...test, folder, choose, action }
 }
 
+test('Select all downloads the whole listed folder including hidden videos and subtitles', async (t) => {
+  const { page, action, calls, folder } = await openPack(t, { both: true, subtitle: true })
+  await page.setViewportSize({ width: 375, height: 720 })
+  const filter = folder.getByLabel('Filter torrent contents')
+  await filter.fill('one')
+  await action('Select visible').click()
+  assert.equal(await folder.locator('input:checked').count(), 1)
+  assert.equal(await action('Select all').count(), 1)
+  await action('Select all').click()
+  await folder.getByText('3 selected · 2 hidden').waitFor()
+  assert(await action('Select all').isDisabled())
+  assert(await folder.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await action('Clear selection').click()
+  await filter.fill('no results')
+  await action('Select all').click()
+  await folder.getByText('3 selected · 3 hidden').waitFor()
+  await filter.fill('')
+  assert.equal(await folder.locator('input:checked').count(), 3)
+  await filter.fill('one')
+  const zip = page.waitForEvent('download')
+  page.once('dialog', (d) => d.accept())
+  await action('Download ZIP (3)').click()
+  const bytes = readFileSync(await (await zip).path())
+  for (const name of ['001 - One.mkv', '002 - Two.mkv', '003 - Two.srt', 'Folder subtitle fixture'])
+    assert(bytes.includes(name))
+  assert(!calls.includes('/torrents/addMagnet'))
+})
+
+test('Select all requests every listed file from Real-Debrid and offers ZIP for the ready folder', async (t) => {
+  const { page, folder, action, selections } = await openPack(t)
+  await folder.getByLabel('Filter torrent contents').fill('subs')
+  assert.equal(await action('Select all').count(), 1)
+  await action('Select all').click()
+  page.once('dialog', (d) => d.accept())
+  await action('Add to Real-Debrid (3)').click()
+  await page.getByLabel('Select all files (3)').check()
+  await page.getByRole('button', { name: /Download ZIP \(3\)/ }).waitFor()
+  assert.deepEqual(selections, [[6, 21, 35]])
+})
+
 test('folder checkboxes add only the selected files across filtering and allow a ready file download', async (t) => {
   const { page, choose, action, calls, selections } = await openPack(t)
   await choose('Subs/Two.srt')
@@ -810,7 +854,7 @@ test('folder checkboxes add only the selected files across filtering and allow a
   assert(!calls.includes('/torrents/addMagnet'))
   page.once('dialog', (d) => d.accept())
   await action('Add to Real-Debrid (2)').click()
-  await page.getByLabel('Select visible playable files (2)').waitFor()
+  await page.getByLabel('Select all available files (2)').waitFor()
   assert.deepEqual(
     selections.map((x) => x.sort((a, b) => a - b)),
     [[6, 35]],

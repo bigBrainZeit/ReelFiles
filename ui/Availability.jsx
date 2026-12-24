@@ -403,11 +403,21 @@ export function TorrentPreview({ row, replace, open, status, folder = false, sel
             <button
               type="button"
               className="text"
-              disabled={!visible.length}
-              onClick={() => choose([...new Set([...picked, ...visible])])}
+              disabled={picked.length === files.length}
+              onClick={() => choose(files)}
             >
-              Select visible
+              Select all
             </button>
+            {visible.length < files.length && (
+              <button
+                type="button"
+                className="text"
+                disabled={visible.every((f) => checked.has(f))}
+                onClick={() => choose([...new Set([...picked, ...visible])])}
+              >
+                Select visible
+              </button>
+            )}
             <button type="button" className="text" disabled={!picked.length} onClick={() => choose([])}>
               Clear selection
             </button>

@@ -41,7 +41,7 @@ export function useSelection(rows, preferences) {
   return { ready, selected, checkbox, set, keyOf }
 }
 
-export function Bulk({ selection }) {
+export function Bulk({ selection, selectLabel = 'Select visible playable files' }) {
   const { ready, selected, set, keyOf } = selection
   if (!ready.length) return null
   const all = ready.length === selected.length
@@ -50,7 +50,7 @@ export function Bulk({ selection }) {
     <div className="batch between wrap">
       <label className="check">
         <input type="checkbox" checked={all} onChange={() => set(all ? [] : ready.map(keyOf))} />
-        Select visible playable files ({ready.length})
+        {selectLabel} ({ready.length})
       </label>
       {!!selected.length && (
         <DownloadButton rows={selected} zip>
