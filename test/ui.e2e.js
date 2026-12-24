@@ -204,6 +204,56 @@ async function start(t) {
   }
 }
 
+test('clear history still removes playback positions after removing the last search', async (t) => {
+  const { page, button, click, search } = await start(t)
+  await search()
+  await page.evaluate(() => localStorage.setItem('reelfiles.positions', JSON.stringify({ previous: 19 })))
+  await click('Favorites & history')
+  await click('Remove from history')
+  await page.getByText('No recent searches.').waitFor()
+  assert(await button('Clear history').isEnabled())
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await click('Clear history')
+  const positions = () => page.evaluate(() => localStorage.getItem('reelfiles.positions'))
+  assert.equal(JSON.parse(await positions()).previous, 19)
+  page.once('dialog', (dialog) => dialog.accept())
+  await click('Clear history')
+  assert.equal(await positions(), null)
+  assert(await button('Clear history').isDisabled())
+})
+
+test('actual MKV text is selectable and failed media cannot save an error document', async (t) => {
+  const { page, click, search } = await start(t)
+  await search()
+  await page.getByRole('button', { name: 'Watch', exact: true }).first().click()
+  await page.locator('video').waitFor()
+  await page.waitForFunction(() => document.querySelector('video').textTracks[0]?.cues?.length)
+  await page.getByRole('combobox', { name: 'Subtitles' }).selectOption({ label: 'Slovak' })
+  assert.deepEqual(
+    await page.locator('video').evaluate((v) => [v.textTracks[0].mode, v.textTracks[0].cues[0].text]),
+    ['showing', 'Ahoj'],
+  )
+  const download = page.waitForEvent('download')
+  await click('Download')
+  const saved = await download
+  assert.deepEqual(readFileSync(await saved.path()), movie)
+  await click('Close download')
+  await click('Close')
+  await page.getByRole('button', { name: 'Watch', exact: true }).first().click()
+  await page.locator('video').waitFor()
+  await page.waitForFunction(() => document.querySelector('video').textTracks[0]?.cues?.length)
+  assert.equal(await page.locator('video').evaluate((v) => v.textTracks[0].cues[0].text), 'Ahoj')
+  await click('Close')
+  await page.locator('.filename').filter({ hasText: 'Unavailable' }).click()
+  const unexpected = []
+  page.on('download', (d) => unexpected.push(d.suggestedFilename()))
+  await click('Download')
+  await page.getByText(/media link is unavailable/).waitFor()
+  await page.getByRole('button', { name: 'Retry download' }).click()
+  await page.getByText(/media link is unavailable/).waitFor()
+  assert.deepEqual(unexpected, [])
+})
+
 test('background download can be cancelled across navigation without starting a second request', async (t) => {
   const { page, click, field, calls } = await start(t)
   await field.fill('Dune')

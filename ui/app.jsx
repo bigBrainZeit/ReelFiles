@@ -11,15 +11,15 @@ import {
   ArrowRight,
   Star,
   Files as FilesIcon,
-  Download,
   Check,
   Plus,
   X,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import './style.css'
-import { api, example, samples, Modal, Spin, ErrorNote, CopyButton } from './common.jsx'
+import { api, example, samples, Modal, Spin, ErrorNote } from './common.jsx'
 import { Downloads } from './Downloads.jsx'
+import { Watch } from './Watch.jsx'
 import { Updates } from './Updates.jsx'
 import { useInspection } from './Inspection.jsx'
 import { useAvailability } from './Availability.jsx'
@@ -172,28 +172,6 @@ function Hero({ title, preview, setup, states, liveSearch, saved, savedList }) {
         </div>
       </div>
     </div>
-  )
-}
-
-function Watch({ item, close }) {
-  const [failed, setFailed] = useState(false)
-  return (
-    <Modal title="Watch" close={close} wide>
-      <video src={item.url} autoPlay controls onError={() => setFailed(true)} />
-      <p>{item.file}</p>
-      {failed && (
-        <p className="notice">
-          ReelFiles could not play this stream. Open the link in VLC on this computer or download the file.
-        </p>
-      )}
-      <div className="line">
-        <CopyButton text={location.origin + item.url} />
-        <a className="button" href={item.url + '/download'} download>
-          <Download />
-          Download
-        </a>
-      </div>
-    </Modal>
   )
 }
 
@@ -356,7 +334,7 @@ function App() {
       const route = external ? 'player' : action === 'watch' ? 'play' : action
       const data = await api(route, { id: row.id, video, ...(external && { player: action }) })
       if (external) {
-        detail(null)
+        player(null)
         notify('Opened in ' + (action === 'vlc' ? 'VLC' : 'mpv') + ' · Keep ReelFiles running')
       }
       if (action === 'inspect') {
@@ -364,7 +342,6 @@ function App() {
         notify('Tracks inspected · ' + data.subs.length + ' subtitle tracks found')
       }
       if (action === 'watch') {
-        detail(null)
         player({ ...row, ...data })
       }
       if (action === 'add') {
@@ -506,7 +483,15 @@ function App() {
           {...{ act, working, setup }}
         />
       )}
-      {watch && <Watch item={watch} close={() => player(null)} />}
+      {watch && (
+        <Watch
+          item={watch}
+          act={act}
+          desktop={state.desktop}
+          remember={saved.recording}
+          close={() => player(null)}
+        />
+      )}
       {cast && (
         <CastForm
           row={cast}

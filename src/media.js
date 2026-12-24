@@ -105,7 +105,8 @@ export async function serveMedia(req, res, item, download, captions, count) {
   res.writeHead(upstream.status)
   if (req.method === 'HEAD') res.end()
   else {
-    await pipeline(upstream.body, ...progress(count), res)
+    const parser = captions?.(range)
+    await pipeline(upstream.body, ...(parser ? [parser] : []), ...progress(count), res)
   }
 }
 

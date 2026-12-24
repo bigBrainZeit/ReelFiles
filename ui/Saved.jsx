@@ -3,6 +3,25 @@ import { Bookmark, History, Trash2, ArrowRight } from 'lucide-react'
 import { Modal, CopyButton } from './common.jsx'
 
 const storageKey = 'reelfiles.saved.v1'
+const positions = 'reelfiles.positions'
+
+export function readPositions() {
+  try {
+    return JSON.parse(localStorage.getItem(positions)) || {}
+  } catch {
+    return {}
+  }
+}
+
+export function savePosition(key, seconds) {
+  try {
+    const current = readPositions()
+    delete current[key]
+    if (seconds > 0) current[key] = seconds
+    localStorage.setItem(positions, JSON.stringify(Object.fromEntries(Object.entries(current).slice(-100))))
+  } catch {}
+}
+
 const initial = { favorites: [], history: [], recording: true }
 function load() {
   try {
@@ -52,7 +71,16 @@ export function useSaved(fail) {
       favorites: has(item) ? data.favorites.filter((x) => x.key !== item.key) : [item, ...data.favorites],
     })
   }
-  return { ...data, change, record, has, toggle }
+  function clearHistory() {
+    if (!confirm('Clear your search history and playback positions on this device?')) return
+    try {
+      localStorage.removeItem(positions)
+      change({ history: [] })
+    } catch {
+      fail('Could not clear playback positions. Check storage on this device.')
+    }
+  }
+  return { ...data, change, record, has, toggle, clearHistory }
 }
 
 export function StarButton({ saved, item }) {
@@ -86,14 +114,12 @@ export function Saved({ saved, close, reopen }) {
               checked={saved.recording}
               onChange={() => saved.change({ recording: !saved.recording })}
             />
-            Save last 50 searches on this device
+            Save last 50 searches and up to 100 playback positions on this device
           </label>
           <button
             className="text"
-            disabled={!saved.history.length}
-            onClick={() => {
-              if (confirm('Clear your search history on this device?')) saved.change({ history: [] })
-            }}
+            disabled={!saved.history.length && !Object.keys(readPositions()).length}
+            onClick={saved.clearHistory}
           >
             Clear history
           </button>

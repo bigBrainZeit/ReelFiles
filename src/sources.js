@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { fetch } from 'undici'
 import { cacheHint, infoHash, listedFiles } from './torrents.js'
 import { withFileInfo } from './fileInfo.js'
@@ -206,6 +206,8 @@ export function entry(raw, source, video) {
   const data = {
     ...withFileInfo(describe(raw, source.label), files, 'Add-on media info'),
     hash: infoHash(magnet),
+    sourceRef: createHash('sha256').update(source.address).digest('hex'),
+    sourceId: source.id,
     rdCached: cacheHint(raw),
     hasFiles: !!files.length,
     canGrab: !!grab,

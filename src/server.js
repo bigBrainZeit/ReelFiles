@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { settings } from './settings.js'
 import { homedir } from 'node:os'
@@ -20,6 +20,7 @@ import { presets } from './presets.js'
 import { describe } from './metadata.js'
 import { Debrid, torrentFiles, transfer } from './debrid.js'
 import { checkCache, connectChecker, infoHash, publicPreview, readTorrent } from './torrents.js'
+import { captions } from './captions.js'
 import { downloads } from './downloads.js'
 import { inspectionCache } from './inspections.js'
 import { inspect, serveMedia } from './media.js'
@@ -86,6 +87,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
     casts = new Map(),
     transfers = new Map()
   const health = new Map()
+  const streams = new Map()
   const download = downloads(get, resolve)
   let library, recentGrab
   function invalidate(id) {
@@ -407,7 +409,11 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
       case 'play': {
         const item = await resolve(get(body.id))
         keep(item)
-        return { url: '/media/' + item.data.id }
+        const { hash, fileIdx, transferId, fileId, file, sourceRef, video } = item.data
+        const positionKey = createHash('sha256')
+          .update(JSON.stringify([hash, fileIdx, transferId, fileId, file, sourceRef, video]))
+          .digest('hex')
+        return { url: '/media/' + item.data.id, positionKey }
       }
       case 'cast': {
         if (!video) throw new Problem('Link this file to an IMDb title or episode.')
@@ -443,7 +449,8 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
       await ready
       const port = server.address().port
       const local = ['127.0.0.1:' + port, 'localhost:' + port]
-      const path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname)
+      const requestUrl = new URL(req.url, 'http://127.0.0.1')
+      const path = decodeURIComponent(requestUrl.pathname)
       const prefix = '/cast/' + config.castKey + '/'
       if (path.startsWith(prefix)) {
         if (
@@ -510,8 +517,25 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
       if (!['GET', 'HEAD'].includes(req.method)) throw new Problem('Invalid method.', 405)
       if (path.startsWith('/download/') && req.method === 'GET')
         return await download.send(req, res, path.slice(10))
+      const subtitle = /^\/media\/([\w-]+)\/captions$/.exec(path)
+      if (subtitle && req.method === 'GET') {
+        const id = get(subtitle[1]).data.id + requestUrl.search
+        const watch = captions(res)
+        streams.set(id, watch)
+        res.on('close', () => {
+          if (streams.get(id) === watch) streams.delete(id)
+        })
+        return
+      }
       const media = /^\/media\/([\w-]+)(\/download)?$/.exec(path)
-      if (media) return await serveMedia(req, res, get(media[1]), !!media[2])
+      if (media)
+        return await serveMedia(
+          req,
+          res,
+          get(media[1]),
+          !!media[2],
+          !media[2] ? streams.get(media[1] + requestUrl.search) : null,
+        )
       const file = path === '/' ? '/index.html' : path
       if (!/^\/(?:index\.html|assets\/[a-zA-Z0-9._-]+)$/.test(file) || !existsSync(join(dist, file)))
         throw new Problem('Not found.', 404)

@@ -51,6 +51,7 @@ async function openReelFiles() {
     webPreferences: {
       preload: join(import.meta.dirname, 'preload.cjs'),
       sandbox: true,
+      enableBlinkFeatures: 'AudioVideoTracks',
       contextIsolation: true,
       nodeIntegration: false,
     },

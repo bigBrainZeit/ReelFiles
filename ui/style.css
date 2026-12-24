@@ -1610,6 +1610,19 @@ details[open] summary {
   width: 100%;
   accent-color: var(--accent);
 }
+.inside label select,
+.page .line select {
+  display: block;
+  padding: 8px;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-width: 100%;
+}
+.inside .line label {
+  max-width: 100%;
+}
 .downloads {
   right: auto;
   left: var(--gap);
