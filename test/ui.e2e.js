@@ -397,6 +397,69 @@ test('actual MKV text is selectable and failed media cannot save an error docume
   assert.deepEqual(unexpected, [])
 })
 
+test('library search and sort span pages and a failed refresh hides stale transfers', async (t) => {
+  const { page, click, fail } = await start(t)
+  await click('Sources')
+  await page.getByLabel('Real-Debrid API token').fill('mock')
+  await click('Connect')
+  await page.getByText('Connected', { exact: true }).waitFor()
+  await click('Library')
+  await page.getByText(/101 transfers/).waitFor()
+  const query = page.getByPlaceholder('Search all transfers…')
+  await query.fill('hidden')
+  await page.getByText('A hidden result').waitFor()
+  await query.fill('')
+  await page.getByLabel('Sort library').selectOption('bytes')
+  assert.equal(await page.locator('.entry b').first().innerText(), 'A hidden result')
+  await click('Next')
+  fail()
+  await click('Refresh library')
+  await page.getByText(/HTTP 503/).waitFor()
+  assert.equal(await page.locator('.entry').count(), 0)
+})
+
+test('returning to Library refreshes external changes and preserves search, sort and scroll', async (t) => {
+  const { page, click } = await start(t)
+  await click('Sources')
+  await page.getByLabel('Real-Debrid API token').fill('mock')
+  await click('Connect')
+  await page.getByText('Connected', { exact: true }).waitFor()
+  let progress = 10
+  await page.route('**/api/library', (r) =>
+    r.fulfill({
+      json: Array.from({ length: 60 }, (_, i) => ({
+        id: 'job' + i,
+        name: 'New file ' + i,
+        status: 'downloading',
+        progress: i ? 0 : progress,
+      })),
+    }),
+  )
+  await click('Library')
+  const query = page.getByPlaceholder('Search all transfers…')
+  await query.fill('New')
+  await page.getByLabel('Sort library').selectOption('progress')
+  await page.getByText(/downloading · 10%/).waitFor()
+  await click('Sources')
+  progress = 75
+  await click('Back')
+  await page.getByText(/downloading · 75%/).waitFor()
+  assert.equal(await query.inputValue(), 'New')
+  assert.equal(await page.getByLabel('Sort library').inputValue(), 'progress')
+  await click('Browse')
+  progress = 90
+  await click('Library')
+  await page.getByText(/downloading · 90%/).waitFor()
+  await page.evaluate(() => window.scrollTo(0, 1200))
+  assert.equal(await page.evaluate(() => scrollY), 1200)
+  await page.goBack()
+  await page.getByText(/Sample results/).waitFor()
+  progress = 95
+  await page.goForward()
+  await page.getByText(/downloading · 95%/).waitFor()
+  assert.equal(await page.evaluate(() => scrollY), 1200)
+})
+
 test('background download can be cancelled across navigation without starting a second request', async (t) => {
   const { page, click, field, calls } = await start(t)
   await field.fill('Dune')

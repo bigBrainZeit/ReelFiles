@@ -224,19 +224,29 @@ export function Details({ row, close, act, setup, connected, working, star, desk
   )
 }
 
-export function Library({ connected, setup, open, revision, savedList }) {
+export function Library({ connected, active, scroll, setup, open, revision, savedList }) {
   const [page, setPage] = useState(1),
     [rows, setRows] = useState([]),
     [error, setError] = useState(''),
     [busy, wait] = useState(false)
+  const [sort, order] = useState('recent')
   const [search, filter] = useState(''),
     [refresh, reload] = useState(0)
+  const restoreScroll = React.useRef(true)
+  React.useLayoutEffect(() => {
+    if (!active) restoreScroll.current = true
+    else if (restoreScroll.current && !busy && rows.length) {
+      restoreScroll.current = false
+      window.scrollTo(0, scroll)
+    }
+  }, [active, busy, rows, scroll])
   useEffect(() => {
-    if (!connected) return
+    setRows([])
+    if (!connected || !active) return
     let cancelled = false
     wait(true)
     setError('')
-    api('library', { page })
+    api('library', { all: true })
       .then((data) => {
         if (!cancelled) setRows(data)
       })
@@ -249,7 +259,23 @@ export function Library({ connected, setup, open, revision, savedList }) {
     return () => {
       cancelled = true
     }
-  }, [page, connected, refresh, revision])
+  }, [connected, active, refresh, revision])
+  const matches = rows.filter((t) =>
+    [t.name, t.status.replaceAll('_', ' '), t.hash]
+      .join(' ')
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  )
+  if (sort !== 'recent')
+    matches.sort((a, b) =>
+      sort === 'name'
+        ? a.name.localeCompare(b.name, undefined, { numeric: true })
+        : sort === 'status'
+          ? a.status.localeCompare(b.status)
+          : b[sort] - a[sort],
+    )
+  const pages = Math.max(1, Math.ceil(matches.length / 100))
+  const current = Math.min(pages, page)
   return (
     <div className="page">
       <div className="between">
@@ -270,34 +296,58 @@ export function Library({ connected, setup, open, revision, savedList }) {
         </button>
       ) : (
         <>
-          <input placeholder="Filter this page…" value={search} onChange={(e) => filter(e.target.value)} />
+          <div className="line wrap">
+            <input
+              placeholder="Search all transfers…"
+              value={search}
+              onChange={(e) => {
+                filter(e.target.value)
+                setPage(1)
+              }}
+            />
+            <select
+              aria-label="Sort library"
+              value={sort}
+              onChange={(e) => {
+                order(e.target.value)
+                setPage(1)
+              }}
+            >
+              <option value="recent">Library order</option>
+              <option value="name">Name A–Z</option>
+              <option value="bytes">Largest first</option>
+              <option value="progress">Progress ↓</option>
+              <option value="status">Status</option>
+            </select>
+          </div>
+          {error && <button onClick={() => reload(refresh + 1)}>Retry library</button>}
           <ErrorNote message={error} />
           {busy ? (
             <Spin />
           ) : (
-            rows
-              .filter((t) => t.name.toLowerCase().includes(search.toLowerCase()))
-              .map((t) => (
-                <button key={t.id} className="entry" onClick={() => open(t.id)}>
-                  <FolderOpen />
-                  <div>
-                    <b>{t.name}</b>
-                    <small>
-                      {size(t.bytes)} · {t.status.replaceAll('_', ' ')} · {t.progress}%
-                    </small>
-                  </div>
-                  <ChevronRight />
-                </button>
-              ))
+            matches.slice((current - 1) * 100, current * 100).map((t) => (
+              <button key={t.id} className="entry" onClick={() => open(t.id)}>
+                <FolderOpen />
+                <div>
+                  <b>{t.name}</b>
+                  <small>
+                    {size(t.bytes)} · {t.status.replaceAll('_', ' ')} · {t.progress}%
+                  </small>
+                </div>
+                <ChevronRight />
+              </button>
+            ))
           )}
-          {!busy && !rows.length && !error && <p>No transfers on this page.</p>}
+          {!busy && !matches.length && !error && (
+            <p>{search ? 'No matching transfers.' : 'No transfers yet.'}</p>
+          )}
           <div className="between">
-            <button disabled={busy || page === 1} onClick={() => setPage(page - 1)}>
+            <button disabled={busy || current === 1} onClick={() => setPage(current - 1)}>
               <ArrowLeft />
               Previous
             </button>
-            Page {page}
-            <button disabled={busy || rows.length < 100} onClick={() => setPage(page + 1)}>
+            Page {current} of {pages} · {matches.length} transfers
+            <button disabled={busy || current >= pages} onClick={() => setPage(current + 1)}>
               Next
               <ArrowRight />
             </button>

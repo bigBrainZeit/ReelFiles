@@ -351,6 +351,7 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         return state()
       }
       case 'library':
+        if (body.all === true) return (await rd().all()).map(transfer)
         return ((await rd().list(Math.max(1, parseInt(body.page) || 1))) || []).map(transfer)
       case 'torrent': {
         if (!torrentId.test(body.id)) throw new Problem('Invalid torrent ID.')

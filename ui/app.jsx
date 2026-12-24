@@ -205,6 +205,7 @@ function Hero({ changeEpisode, title, preview, setup, states, liveSearch, saved,
 }
 
 function App() {
+  const [libraryVisited, visitLibrary] = useState(false)
   const [sourceGroup, setSourceGroup] = useState('All')
   const [seriesChoice, setSeriesChoice] = useState(null)
   function chooseTitle(t) {
@@ -271,6 +272,7 @@ function App() {
       push({ page: 'Browse', view: comparison(), search: {} })
       return
     }
+    if (p === 'Library') visitLibrary(true)
     if (p === 'Sources') setSourceGroup(group)
     if (p === page && !route.selected) {
       window.scrollTo(0, 0)
@@ -476,14 +478,21 @@ function App() {
             }}
           />
         )}
-        {page === 'Library' && (
-          <Library
-            connected={state.connected}
-            setup={setup}
-            open={open}
-            revision={revision}
-            savedList={() => showSaved(true)}
-          />
+        {(page === 'Library' || libraryVisited) && state.connected && (
+          <div hidden={page !== 'Library'}>
+            <Library
+              active={page === 'Library'}
+              scroll={route.scroll}
+              connected={state.connected}
+              setup={setup}
+              open={open}
+              revision={revision}
+              savedList={() => showSaved(true)}
+            />
+          </div>
+        )}
+        {page === 'Library' && !state.connected && (
+          <Library connected={false} setup={setup} savedList={() => showSaved(true)} />
         )}
         {(page === 'Sources' || page === 'Casts') && (
           <Connections

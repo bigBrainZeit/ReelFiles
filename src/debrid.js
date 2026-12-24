@@ -30,8 +30,8 @@ export class Debrid {
   remove(id) {
     return this.request('/torrents/delete/' + id, undefined, 'DELETE', 204)
   }
-  async matches(knownIds) {
-    const matches = {}
+  async all(knownIds) {
+    const rows = []
     const seen = knownIds || new Set()
     for (let page = 1; ; page++) {
       const list = (await this.list(page)) || []
@@ -43,11 +43,19 @@ export class Debrid {
         const hash = infoHash(t.hash)
         if (knownIds && (!hash || typeof t.id !== 'string' || !t.id))
           throw new Problem('A library transfer is missing its ID or hash. Live test skipped.')
-        if (hash && (!matches[hash] || t.status === 'downloaded'))
-          matches[hash] = { id: t.id, status: t.status }
+        rows.push(t)
       }
-      if (list.length < 100) return matches
+      if (list.length < 100) return rows
     }
+  }
+  async matches(knownIds) {
+    const matches = {}
+    for (const t of await this.all(knownIds)) {
+      const hash = infoHash(t.hash)
+      if (hash && (!matches[hash] || t.status === 'downloaded'))
+        matches[hash] = { id: t.id, status: t.status }
+    }
+    return matches
   }
   async testTorrent(hash) {
     if (!/^[a-f0-9]{40}$/.test(hash)) throw new Problem('Resolve the torrent hash first.')
