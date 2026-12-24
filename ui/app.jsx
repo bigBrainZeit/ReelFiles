@@ -19,6 +19,7 @@ import {
 import '@fontsource-variable/inter'
 import './style.css'
 import { api, example, samples, Modal, Spin, ErrorNote, CopyButton } from './common.jsx'
+import { Downloads } from './Downloads.jsx'
 import { Updates } from './Updates.jsx'
 import { useInspection } from './Inspection.jsx'
 import { useAvailability } from './Availability.jsx'
@@ -352,7 +353,7 @@ function App() {
     fail('')
     try {
       const external = action === 'vlc' || action === 'mpv'
-      const route = external ? 'player' : action === 'watch' || action === 'download' ? 'play' : action
+      const route = external ? 'player' : action === 'watch' ? 'play' : action
       const data = await api(route, { id: row.id, video, ...(external && { player: action }) })
       if (external) {
         detail(null)
@@ -365,12 +366,6 @@ function App() {
       if (action === 'watch') {
         detail(null)
         player({ ...row, ...data })
-      }
-      if (action === 'download') {
-        const a = document.createElement('a')
-        a.href = data.url + '/download'
-        a.download = ''
-        a.click()
       }
       if (action === 'add') {
         detail(null)
@@ -539,4 +534,8 @@ function App() {
     </>
   )
 }
-createRoot(document.querySelector('#root')).render(<App />)
+createRoot(document.querySelector('#root')).render(
+  <Downloads>
+    <App />
+  </Downloads>,
+)

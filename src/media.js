@@ -1,5 +1,6 @@
 import { makeZip } from 'client-zip'
 import mediaInfoFactory from 'mediainfo.js'
+import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { bytes, mediaRequest, Problem } from './http.js'
 import { inspected } from './metadata.js'
@@ -47,7 +48,20 @@ export async function inspect(url, origin) {
   }
 }
 
-export async function serveMedia(req, res, item, download) {
+function progress(count) {
+  return count
+    ? [
+        new Transform({
+          transform(chunk, _, next) {
+            count(chunk.length)
+            next(null, chunk)
+          },
+        }),
+      ]
+    : []
+}
+
+export async function serveMedia(req, res, item, download, captions, count) {
   const range = req.headers.range
   if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) throw new Problem('Invalid range.', 416)
   const controller = new AbortController()
@@ -90,10 +104,12 @@ export async function serveMedia(req, res, item, download) {
   )
   res.writeHead(upstream.status)
   if (req.method === 'HEAD') res.end()
-  else await pipeline(upstream.body, res)
+  else {
+    await pipeline(upstream.body, ...progress(count), res)
+  }
 }
 
-export async function serveArchive(res, ids, resolveFile) {
+export async function serveArchive(res, ids, resolveFile, count) {
   const controller = new AbortController()
   res.on('close', () => controller.abort())
   async function* files() {
@@ -128,5 +144,5 @@ export async function serveArchive(res, ids, resolveFile) {
   }
   res.setHeader('content-type', 'application/zip')
   res.setHeader('content-disposition', 'attachment; filename="ReelFiles.zip"')
-  await pipeline(makeZip(files()), res)
+  await pipeline(makeZip(files()), ...progress(count), res)
 }

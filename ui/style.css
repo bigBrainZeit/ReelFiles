@@ -1606,3 +1606,15 @@ details[open] summary {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.inside progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.downloads {
+  right: auto;
+  left: var(--gap);
+  z-index: 6;
+}
+.inside section:has(progress) {
+  margin: 12px 0;
+}

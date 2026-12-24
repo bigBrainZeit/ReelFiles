@@ -20,8 +20,9 @@ import { presets } from './presets.js'
 import { describe } from './metadata.js'
 import { Debrid, torrentFiles, transfer } from './debrid.js'
 import { checkCache, connectChecker, infoHash, publicPreview, readTorrent } from './torrents.js'
+import { downloads } from './downloads.js'
 import { inspectionCache } from './inspections.js'
-import { inspect, serveMedia, serveArchive } from './media.js'
+import { inspect, serveMedia } from './media.js'
 import { endpoint, Problem, reason } from './http.js'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -35,7 +36,7 @@ const types = {
 const key = () => randomBytes(24).toString('hex')
 const torrentId = /^[a-zA-Z0-9_-]+$/
 
-async function input(req) {
+async function input(req, limit = 64000) {
   if (
     req.method !== 'POST' ||
     req.headers['x-reelfiles'] !== '1' ||
@@ -45,7 +46,7 @@ async function input(req) {
   let size = 0,
     chunks = []
   for await (const chunk of req) {
-    if ((size += chunk.length) > 64000) throw new Problem('Request too large.', 413)
+    if ((size += chunk.length) > limit) throw new Problem('Request too large.', 413)
     chunks.push(chunk)
   }
   try {
@@ -83,9 +84,9 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
   const inspections = inspectionCache(configPath)
   const entries = new Map(),
     casts = new Map(),
-    archives = new Map(),
     transfers = new Map()
   const health = new Map()
+  const download = downloads(get, resolve)
   let library, recentGrab
   function invalidate(id) {
     library = null
@@ -386,19 +387,12 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         Object.assign(item.data, result, { exactBytes: result.bytes })
         return item.data
       }
-      case 'archive': {
-        if (
-          !Array.isArray(body.ids) ||
-          !body.ids.length ||
-          new Set(body.ids).size !== body.ids.length ||
-          !body.ids.every((id) => get(id).data.playable)
-        )
-          throw new Problem('Choose distinct, playable files.')
-        const token = key()
-        archives.set(token, body.ids)
-        setTimeout(() => archives.delete(token), 60000).unref()
-        return { url: '/archive/' + token }
-      }
+      case 'download':
+        return download.create(body.ids, body.zip === true)
+      case 'download-status':
+        return download.status(body.id, body.cancel === true)
+      case 'archive':
+        return download.create(body.ids, true)
       case 'player': {
         if (!launchPlayer || !['vlc', 'mpv'].includes(body.player))
           throw new Problem('Choose VLC or mpv in the desktop app.')
@@ -503,15 +497,19 @@ export function createApp({ configPath, castOrigin = '', rdBase, launchPlayer, s
         req.headers['sec-fetch-site'] === 'cross-site'
       if (!local.includes(req.headers.host) || (!publicPage && crossSite))
         throw new Problem('Local access only.', 403)
-      if (path.startsWith('/api/')) return json(await api(path.slice(5), await input(req)))
+      if (path.startsWith('/api/'))
+        return json(
+          await api(
+            path.slice(5),
+            await input(
+              req,
+              ['/api/archive', '/api/select', '/api/download'].includes(path) ? 1024 * 1024 : undefined,
+            ),
+          ),
+        )
       if (!['GET', 'HEAD'].includes(req.method)) throw new Problem('Invalid method.', 405)
-      if (path.startsWith('/archive/') && req.method === 'GET') {
-        const token = path.slice(9)
-        const ids = archives.get(token)
-        if (!ids) throw new Problem('Expired download. Select the files again.', 404)
-        archives.delete(token)
-        return await serveArchive(res, ids, (id) => resolve(get(id)))
-      }
+      if (path.startsWith('/download/') && req.method === 'GET')
+        return await download.send(req, res, path.slice(10))
       const media = /^\/media\/([\w-]+)(\/download)?$/.exec(path)
       if (media) return await serveMedia(req, res, get(media[1]), !!media[2])
       const file = path === '/' ? '/index.html' : path

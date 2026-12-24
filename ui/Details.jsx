@@ -6,7 +6,6 @@ import {
   Check,
   Play,
   Cast,
-  Download,
   ScanLine,
   CloudDownload,
   ChevronRight,
@@ -15,6 +14,7 @@ import {
   ArrowLeft,
   ArrowRight,
 } from 'lucide-react'
+import { DownloadButton } from './Downloads.jsx'
 import { Bulk, useSelection } from './Bulk.jsx'
 import { HashButtons, TorrentPreview } from './Availability.jsx'
 import { api, ErrorNote, Spin, Modal, size, lang, quality } from './common.jsx'
@@ -180,10 +180,7 @@ export function Details({ row, close, act, setup, connected, working, star, desk
                     <Cast />
                     Cast
                   </button>
-                  <button onClick={() => act('download', row)}>
-                    <Download />
-                    Download
-                  </button>
+                  <DownloadButton rows={[row]} />
                   <button disabled={!!inspecting} onClick={() => act('inspect', row)}>
                     <ScanLine />
                     {row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}

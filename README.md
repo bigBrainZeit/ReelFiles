@@ -100,7 +100,7 @@ Favorites and the last 50 distinct searches stay in the local app or browser pro
 - **Add to Real-Debrid** appears when a result has a torrent hash, magnet or a supported Prowlarr torrent link. Confirm the add. If necessary, refresh after metadata arrives, select the exact files and start the transfer. Reopen a transfer in **Library** for progress or to access finished files. ReelFiles never automatically selects an entire pack. A direct URL alone cannot identify a torrent.
 - **Watch** opens the built-in player. Codec support depends on the platform and player. The player also provides a local URL for an external player such as VLC. **Download** streams the original bytes with the original filename where available. No transcoding is performed.
 - In desktop file details, **VLC** and **mpv** launch the installed player with a loopback stream. Use a standard installation or put the executable on PATH. Keep ReelFiles running.
-- Select playable files in the results or inside a ready transfer and choose **Download ZIP**. Only visible selected files are included. The archive streams one file at a time with numbered filenames to avoid duplicates. Keep the app open until the download finishes. If a link fails, retry the download.
+- Select playable files in the results or inside a ready transfer and choose **Download ZIP**. Only visible selected files are included. The archive streams one file at a time with numbered filenames to avoid duplicates. Keep the app open until the download finishes. Single and ZIP downloads show progress, cancellation, retry and **Continue in background**. Progress measures bytes sent to the download manager. Check its final save status. A ZIP request supports up to 20,000 distinct playable files.
 - **Library → transfer → Delete transfer** asks for confirmation before removing the entire transfer from the connected Real-Debrid account. This revokes its ReelFiles casts. Files previously downloaded to your computer are unaffected.
 - **Cast** adds a stream to the matching movie or episode in Stremio. From **Casts**, copy the private add-on URL into Stremio's add-on search and install it. Choose a playable file in ReelFiles and confirm the video ID. Open the same title or episode in Stremio and select **ReelFiles Cast**. For general files and older transfers, supply the matching ID manually. Only one file is active per video ID. Remove a cast to revoke it. Keep the local server running.
 
@@ -114,6 +114,7 @@ For development, install Node.js 24.13 or later with npm and run `npm ci` in the
 - `npm run package:win` builds the single-file Windows x64 app at `release/ReelFiles-Portable-x64.exe`. The build machine needs [NSIS 3](https://nsis.sourceforge.io/) with `makensis` on the PATH. You can cross-build it from macOS.
 - `npm start` builds and serves the [browser version](http://127.0.0.1:4377). Press Ctrl+C to stop it. Both launch modes bind to 127.0.0.1 and accept a `PORT` environment variable.
 - `npm run check` checks formatting, runs tests and builds the client.
+- Install a test browser with `npx playwright-core install chromium --only-shell`, then use `npm run test:ui` for the local provider scenarios.
 
 ## Release builds
 

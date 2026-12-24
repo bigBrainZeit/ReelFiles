@@ -945,3 +945,26 @@ test('malformed settings are preserved while a temporary session stays usable', 
   await call('remember', { enabled: true }, 400)
   assert.equal(readFileSync(configPath, 'utf8'), '{invalid')
 })
+
+test('download tickets count original bytes, stop on cancel and accept a large ZIP selection', async (t) => {
+  const { app, call, stream } = await setup(t)
+  const {
+    rows: [row],
+  } = await stream()
+  const ticket = await call('download', { ids: [row.id] })
+  assert.deepEqual(Buffer.from(await (await fetch(app + ticket.url)).arrayBuffer()), movie)
+  const progress = await call('download-status', { id: ticket.id })
+  assert.equal(progress.state, 'sent')
+  assert.equal(progress.sent, movie.length)
+  const ids = []
+  const { sources } = await call('state')
+  for (let i = 0; i < 150; i++) {
+    const rows = await call('search', { id: sources[0].id, video: 'movie/tt0000010', query: 'test' })
+    ids.push(...rows.map((r) => r.id))
+  }
+  assert(ids.length >= 1650)
+  const large = await call('download', { ids, zip: true })
+  const stopped = await call('download-status', { id: large.id, cancel: true })
+  assert.equal(stopped.state, 'cancelled')
+  assert.equal((await fetch(app + large.url)).status, 404)
+})
