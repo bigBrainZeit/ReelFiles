@@ -8,6 +8,25 @@ function normalize(value) {
     .trim()
 }
 
+const partNumbers = [
+  ['1', 'one', 'i'],
+  ['2', 'two', 'ii'],
+  ['3', 'three', 'iii'],
+  ['4', 'four', 'iv'],
+  ['5', 'five', 'v'],
+  ['6', 'six', 'vi'],
+  ['7', 'seven', 'vii'],
+  ['8', 'eight', 'viii'],
+  ['9', 'nine', 'ix'],
+  ['10', 'ten', 'x'],
+]
+
+function titleVariants(name) {
+  const part = name.match(/\b(?:part|chapter) (\w+)$/)?.[1]
+  const numbers = part && partNumbers.find((forms) => forms.includes(part))
+  return numbers ? numbers.map((number) => name.slice(0, -part.length) + number) : [name]
+}
+
 const tags =
   /\b(?:4320p?|2160p?|1440p?|1080[pi]?|720p?|576[pi]|480p|4k|uhd|hdr(?:10)?|[xh] ?26[45]|hevc|av1|web ?(?:dl|rip)|blu ?ray|remux|hdtv|dvd(?:rip)?|extended|directors cut|theatrical|remastered|uncut|special edition|complete|collection|pack|trilogy)\b/
 const yearToken = /\b(?:18[89]\d|19\d\d|20\d\d)\b/
@@ -107,6 +126,7 @@ export function matchFiles(rows, selected) {
   const names = [selected.name, selected.originalName, ...(selected.aliases || [])]
     .map(normalize)
     .filter((name) => name && !/^tt\d+$/.test(name))
+    .flatMap(titleVariants)
     .sort((a, b) => b.length - a.length)
   const series = selected.type === 'series'
   const episode = selected.episodeInfo

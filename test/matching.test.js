@@ -52,6 +52,37 @@ test('movies distinguish remakes, sequels and unknown filenames without losing r
   assert.equal(sources[0].release, undefined)
 })
 
+test('part and chapter numbers match known aliases without conflating sequels or hiding the release title', () => {
+  const selected = { ...movie, aliases: ['Dune: Part One'] }
+  const rows = matchFiles(
+    [
+      'Dune.Part.1.2021.mkv',
+      'Dune.Part.I.2021.mkv',
+      'Dune.Part.One.2021.mkv',
+      'Dune.Part.II.2021.mkv',
+      'Dune.Part.1.1984.mkv',
+      'Dune.Part.1.Collection.2021',
+      'Dune.Part.1.mkv',
+      'Dune.Chapter.1.2021.mkv',
+    ].map((file) => result(file)),
+    selected,
+  )
+  assert.deepEqual(filtered(rows, { confidence: 'Matched' }), rows.slice(0, 3))
+  assert.deepEqual(filtered(rows, { releaseTitle: 'dune part 1', year: '2021', confidence: 'Matched' }), [
+    rows[0],
+  ])
+  assert.deepEqual(filtered(rows, { confidence: 'Mismatch' }), [rows[3], rows[4], rows[7]])
+  assert.deepEqual(filtered(rows, { confidence: 'Possible match' }), [rows[5], rows[6]])
+  assert.equal(rows[5].estimatedBitrate, undefined)
+  assert.equal(matchFiles([rows[0]], movie)[0].release.confidence, 'Mismatch')
+  const [chapter] = matchFiles([result('It.Chapter.Two.2019.mkv')], {
+    ...movie,
+    name: 'It Chapter II',
+    year: 2019,
+  })
+  assert.equal(chapter.release.confidence, 'Matched')
+})
+
 test('localized, original, accented and numeric names preserve year evidence', () => {
   const matches = [
     ['[GROUP] Дюна (2021) 4K.mp4', movie],
