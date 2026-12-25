@@ -6,5 +6,4 @@ contextBridge.exposeInMainWorld('reelUpdates', {
   check: () => ipcRenderer.invoke('reelfiles:update', 'check'),
   dismiss: () => ipcRenderer.invoke('reelfiles:update', 'dismiss'),
   install: () => ipcRenderer.invoke('reelfiles:update', 'install'),
-  forget: () => ipcRenderer.invoke('reelfiles:update', 'forget'),
 })

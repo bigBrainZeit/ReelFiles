@@ -16,13 +16,12 @@ The desktop app and browser server use the same local port. Only the desktop app
 
 ## Update the desktop app
 
-If your copy predates **App updates**, replace it once with a build that includes the updater. Keep **ReelFiles.app** or the portable Windows executable in a folder you can write to. Extract the Mac ZIP before starting ReelFiles. The updater is available on Apple silicon and portable Windows x64.
+Keep **ReelFiles.app** or the portable Windows executable in a folder you can write to. Extract the Mac ZIP before starting ReelFiles. The updater is available on Apple silicon and portable Windows x64.
 
 ReelFiles checks [GitHub Releases](https://github.com/bigBrainZeit/ReelFiles/releases) for a newer stable build when the desktop app starts. No account or token is required. A dot on the down arrow beside **Real-Debrid** means an update is available. Open the arrow for **App updates**.
 
 - Turn off **Check for updates on startup** to check manually. **Check for updates** works at any time. Drafts and prereleases are skipped.
 - **Dismiss update** clears the current offer. The next check can offer it again.
-- If an older version saved a GitHub token, **Remove saved token** deletes the local copy. ReelFiles never reads or sends the saved token for public updates. You can also revoke it in GitHub settings.
 - **Install and restart** asks for confirmation before downloading anything. Finish playback, casts and downloads first. Unsaved connections end at restart. ReelFiles verifies GitHub's asset size and SHA-256 digest and checks the package identity and version before replacing the app. It waits for the current process or portable launcher to exit. The previous version stays in a hidden folder next to the app until the new interface loads and confirms startup. If the new process exits before confirmation, the helper restores and reopens the previous version. If Windows cannot confirm that a stalled launcher has exited, the backup remains in the adjacent `.reelfiles-update-*` folder for manual recovery.
 
 If an update fails, check folder permissions and free space. You can also quit and replace the app manually from [ReelFiles releases](https://github.com/bigBrainZeit/ReelFiles/releases). Your saved settings, favorites and inspections are stored separately.

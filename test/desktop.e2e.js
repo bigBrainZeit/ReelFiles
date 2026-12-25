@@ -34,7 +34,6 @@ test(
       await page.getByText('Installed version · ReelFiles ' + pkg.version).waitFor()
       const status = await page.evaluate(() => window.reelUpdates.status())
       assert.equal(status.supported, true)
-      assert.equal(status.legacyToken, false)
       assert.equal(await page.getByLabel('GitHub token').count(), 0)
       assert.equal(await page.getByLabel('Check for updates on startup').isChecked(), true)
       await page.keyboard.press('Escape')

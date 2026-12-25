@@ -1,6 +1,3 @@
-import { existsSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
-import { join } from 'node:path'
 import { Problem } from './http.js'
 import { latest, packages } from './releases.js'
 import { installTarget, prepareUpdate } from './install.js'
@@ -16,7 +13,6 @@ export function createUpdater({
   check = latest,
   prepare = prepareUpdate,
 }) {
-  const legacyPath = join(app.getPath('userData'), 'github-update-token.bin')
   const installed = app.getVersion()
   const supported = app.isPackaged && !!packages[platform] && (platform !== 'win32-x64' || !!portable)
   let pending,
@@ -25,7 +21,6 @@ export function createUpdater({
 
   const state = () => ({
     installed,
-    legacyToken: existsSync(legacyPath) || existsSync(legacyPath + '.tmp'),
     supported,
     available: pending?.version,
     size: pending?.size,
@@ -83,11 +78,6 @@ export function createUpdater({
     if (busy) return { ...state(), error: 'An update operation is already in progress.' }
     busy = true
     try {
-      if (action === 'forget') {
-        await rm(legacyPath, { force: true })
-        await rm(legacyPath + '.tmp', { force: true })
-        return state()
-      }
       if (action === 'dismiss') {
         pending = null
         return state()

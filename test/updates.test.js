@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { downloadUpdate, latest, selectUpdate } from '../src/releases.js'
@@ -146,58 +146,47 @@ function fixture(t) {
   const dir = temporary(t)
   const events = []
   const mock = { dir, events, live: false, confirm: 0, update }
-  const create = () =>
-    createUpdater({
-      app: {
-        isPackaged: true,
-        getVersion: () => '0.1.0',
-        getPath: () => dir,
-        quit: () => events.push('quit'),
+  const updater = createUpdater({
+    app: {
+      isPackaged: true,
+      getVersion: () => '0.1.0',
+      quit: () => events.push('quit'),
+    },
+    platform: mac,
+    executable: join(dir, 'ReelFiles.app', 'Contents', 'MacOS', 'ReelFiles'),
+    server: { testingTorrent: () => mock.live },
+    dialog: {
+      showMessageBox: async (_window, options) => {
+        assert.equal(options.defaultId, 0)
+        events.push('confirm')
+        return { response: mock.confirm }
       },
-      platform: mac,
-      executable: join(dir, 'ReelFiles.app', 'Contents', 'MacOS', 'ReelFiles'),
-      server: { testingTorrent: () => mock.live },
-      dialog: {
-        showMessageBox: async (_window, options) => {
-          assert.equal(options.defaultId, 0)
-          events.push('confirm')
-          return { response: mock.confirm }
-        },
-      },
-      check: async (installed, platform) => {
-        assert.equal(installed, '0.1.0')
-        assert.equal(platform, mac)
-        events.push('check')
-        return { status: 'available', update: mock.update }
-      },
-      prepare: async (asset, platform) => {
-        assert.deepEqual(asset, update)
-        assert.equal(platform, mac)
-        events.push('prepare')
-        if (mock.startLive) mock.live = true
-        return () => events.push('cancel')
-      },
-    })
-  return Object.assign(mock, { create, ...create() })
+    },
+    check: async (installed, platform) => {
+      assert.equal(installed, '0.1.0')
+      assert.equal(platform, mac)
+      events.push('check')
+      return { status: 'available', update: mock.update }
+    },
+    prepare: async (asset, platform) => {
+      assert.deepEqual(asset, update)
+      assert.equal(platform, mac)
+      events.push('prepare')
+      if (mock.startLive) mock.live = true
+      return () => events.push('cancel')
+    },
+  })
+  return Object.assign(mock, updater)
 }
 
-test('checks need no token and only remove legacy credentials on request', async (t) => {
+test('anonymous checks need no profile storage and dismissal clears the pending release', async (t) => {
   const f = fixture(t)
   assert.match((await f.handle('install')).error, /Check for updates/)
   assert.equal((await f.handle('check')).available, update.version)
   assert.deepEqual(readdirSync(f.dir), [])
   assert.equal((await f.handle('dismiss')).available, undefined)
   assert.match((await f.handle('install')).error, /Check for updates/)
-  const path = join(f.dir, 'github-update-token.bin')
-  writeFileSync(path, 'old encrypted credentials')
-  writeFileSync(path + '.tmp', 'partial')
-  const reopened = f.create()
-  assert.equal((await reopened.handle('status')).legacyToken, true)
-  assert.equal((await reopened.handle('check')).available, update.version)
-  assert.equal(readFileSync(path, 'utf8'), 'old encrypted credentials')
-  assert.equal((await reopened.handle('forget')).legacyToken, false)
-  assert.deepEqual(readdirSync(f.dir), [])
-  assert.equal((await reopened.handle('status')).available, update.version)
+  assert.equal((await f.handle('check')).available, update.version)
 })
 
 test('anonymous update checks distinguish rate limiting from no published release', async () => {

@@ -102,14 +102,6 @@ export function Updates() {
               Check for updates
             </button>
           )}
-          {info.legacyToken && (
-            <div className="card">
-              <p>ReelFiles no longer uses the GitHub token saved by an earlier version.</p>
-              <button disabled={!!busy} onClick={() => run('forget')}>
-                Remove saved token
-              </button>
-            </div>
-          )}
         </Modal>
       )}
     </>

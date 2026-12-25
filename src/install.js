@@ -24,7 +24,7 @@ export function installTarget(platform, executable, portable) {
   throw new Problem('Use ReelFiles.app on Apple silicon or launch the portable Windows x64 executable.')
 }
 
-export async function unpackMac(archive, folder, version) {
+async function unpackMac(archive, folder, version) {
   await run('/usr/bin/ditto', ['-x', '-k', archive, folder])
   const bundle = join(folder, 'ReelFiles.app')
   if (!(await lstat(bundle)).isDirectory()) throw new Problem('Missing ReelFiles.app in the release.')
