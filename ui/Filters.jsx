@@ -121,7 +121,10 @@ function PackFilters({ rows, series, value, change }) {
 export function Filters({ rows, f, set, live, series }) {
   const values = (key) => variants([f[key], ...rows.map((r) => r[key])]).sort()
   const codes = (key) =>
-    variants(['sk', 'cs', 'en', f[key], ...rows.flatMap((row) => row[key].map((t) => t.lang))])
+    variants([f[key], ...rows.flatMap((row) => row[key].map((t) => t.lang))]).sort((a, b) =>
+      lang(a).localeCompare(lang(b), 'en'),
+    )
+  const subtitles = codes('subs')
   function field(key, value) {
     set((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
   }
@@ -145,10 +148,9 @@ export function Filters({ rows, f, set, live, series }) {
       {live && <PackFilters rows={rows} series={series} value={f.pack} change={(v) => field('pack', v)} />}
       <section>
         <h4>Embedded subtitles</h4>
-        <div className="chips">
-          {codes('subs')
-            .slice(0, 3)
-            .map((code) => (
+        {subtitles.length ? (
+          <div className="chips">
+            {subtitles.slice(0, 3).map((code) => (
               <button
                 key={code}
                 aria-pressed={f.subs === code}
@@ -157,11 +159,14 @@ export function Filters({ rows, f, set, live, series }) {
                 {lang(code)}
               </button>
             ))}
-        </div>
-        {codes('subs').length > 3 && (
+          </div>
+        ) : (
+          <small>No known subtitle languages.</small>
+        )}
+        {subtitles.length > 3 && (
           <Select
             label=""
-            options={codes('subs')}
+            options={subtitles}
             format={lang}
             value={f.subs}
             change={(v) => field('subs', v)}

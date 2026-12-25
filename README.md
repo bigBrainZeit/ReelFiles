@@ -89,7 +89,9 @@ Returning to a comparison keeps the sort order, filters and checked files. Refre
 
 ## Find embedded subtitles
 
-Under **Filters → Embedded subtitles**, choose a language. Leave **Include unknowns** checked to keep files with missing track information visible. Use **Inspect unknowns** to check visible playable files one at a time, or use the scan button on a single file.
+Under **Filters → Embedded subtitles**, choose a language found in the results. If there are more than three, use the dropdown to see them all. The table shows your selected subtitle and audio languages first and highlights them on matching files.
+
+Leave **Include unknowns** checked to keep files with missing track information visible. Use **Inspect unknowns** to check visible playable files one at a time, or use the scan button on a single file. Newly detected languages appear in the filters.
 
 Turn off **Include unknowns** to see only matches. **Exclude forced-only** hides files where the selected language has only forced subtitles. **Inspected files only** limits results to files ReelFiles has checked directly. A checkmark indicates inspection and an asterisk marks forced-only languages.
 

@@ -3,11 +3,10 @@ import { Check, ScanLine, Play, Ellipsis, CloudDownload, Folder, FolderOpen, Fil
 import { packDescription } from './packs.js'
 import { lang, quality, variants, size, Spin } from './common.jsx'
 
-function Tracks({ row, sub = false }) {
+function Tracks({ row, sub = false, selected }) {
   const tracks = sub ? row.subs : row.audio
-  const codes = variants(tracks.map((t) => t.lang)).sort(
-    (a, b) => (a === 'sk' ? -1 : 0) - (b === 'sk' ? -1 : 0),
-  )
+  const codes = variants(tracks.map((t) => t.lang))
+  if (selected) codes.sort((a, b) => Number(b === selected) - Number(a === selected))
   const title =
     tracks.map((t) => lang(t.lang) + (t.forced ? ' (forced)' : '')).join(', ') ||
     (row.evidence === 'inspected' ? 'None' : 'Unknown')
@@ -15,7 +14,7 @@ function Tracks({ row, sub = false }) {
   return (
     <div className="langs" title={title + ' · ' + row.evidence}>
       {codes.slice(0, 2).map((code) => (
-        <span key={code} className={sub && code === 'sk' ? 'slovak' : ''}>
+        <span key={code} className={code === selected ? 'selected' : undefined}>
           {sub && row.evidence === 'inspected' && <Check />}
           {code.toUpperCase()}
           {sub && tracks.filter((t) => t.lang === code).every((t) => t.forced) ? '*' : ''}
@@ -58,7 +57,7 @@ function FolderBadge({ row, actions }) {
   )
 }
 
-export function FileRow({ row, actions, checkbox }) {
+export function FileRow({ row, actions, checkbox, filters }) {
   const { detail, act, working } = actions
   return (
     <tr>
@@ -131,10 +130,10 @@ export function FileRow({ row, actions, checkbox }) {
       </td>
       <td data-label="Size">{size(row.bytes)}</td>
       <td data-label="Audio">
-        <Tracks row={row} />
+        <Tracks row={row} selected={filters.audio} />
       </td>
       <td data-label="Subtitles">
-        <Tracks row={row} sub />
+        <Tracks row={row} sub selected={filters.subs} />
       </td>
       <td>
         <div className="actions">

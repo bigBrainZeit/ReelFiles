@@ -113,7 +113,13 @@ export function Files({
               </thead>
               <tbody>
                 {data.map((row) => (
-                  <FileRow checkbox={selection.checkbox} key={row.id} row={row} actions={actions} />
+                  <FileRow
+                    checkbox={selection.checkbox}
+                    key={row.id}
+                    row={row}
+                    actions={actions}
+                    filters={f}
+                  />
                 ))}
               </tbody>
             </table>

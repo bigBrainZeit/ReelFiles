@@ -302,7 +302,7 @@ tbody tr:hover {
   font-size: 11px;
   gap: 3px;
 }
-.langs span.slovak {
+.langs span.selected {
   color: #61e6bf;
   background: #13332f;
   border-color: #205949;

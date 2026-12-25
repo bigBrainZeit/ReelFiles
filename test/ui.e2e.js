@@ -592,6 +592,64 @@ test('favorite resolves the second identically named result and keeps a zero-cou
   await page.getByText('240p').first().waitFor()
 })
 
+test('language filters use the returned tracks and highlight each selection even beyond two badges', async (t) => {
+  const { page, click, search } = await start(t, {
+    streams: (origin) => [
+      {
+        filename: 'Multilingual.mkv',
+        url: origin + '/media',
+        subtitleTracks: ['de', 'fr', 'ja', 'es', 'fr'],
+        audioTracks: ['ja', 'de', 'it'],
+      },
+      { filename: 'Unknown.mkv', url: origin + '/bad' },
+    ],
+  })
+  await search()
+  const subtitles = page.getByLabel('Embedded subtitle language')
+  const audio = page.getByLabel('Audio language')
+  const row = page.locator('tbody tr').filter({ hasText: 'Multilingual.mkv' })
+  const badges = row.locator('[data-label="Subtitles"] .langs span')
+  assert.deepEqual(await subtitles.locator('option').allTextContents(), [
+    'All languages',
+    'French',
+    'German',
+    'Japanese',
+    'Spanish',
+  ])
+  assert.deepEqual(await audio.locator('option').allTextContents(), ['All', 'German', 'Italian', 'Japanese'])
+  assert.deepEqual(await badges.allTextContents(), ['DE', 'FR'])
+  assert.equal(await row.locator('.langs .selected').count(), 0)
+  await subtitles.selectOption('es')
+  assert.deepEqual(await badges.allTextContents(), ['ES', 'DE'])
+  assert.equal(await row.locator('.langs .selected').textContent(), 'ES')
+  const colors = await badges.evaluateAll((items) => items.map((item) => getComputedStyle(item).color))
+  assert.notEqual(colors[0], colors[1])
+  assert.equal(await page.locator('tbody tr').count(), 2)
+  await audio.selectOption('it')
+  assert.deepEqual(await row.locator('.langs .selected').allTextContents(), ['IT', 'ES'])
+  assert.equal(await page.locator('tbody tr').count(), 1)
+  await click('French')
+  assert.deepEqual(await row.locator('.langs .selected').allTextContents(), ['IT', 'FR'])
+  await click('Reset')
+  assert.deepEqual(await badges.allTextContents(), ['DE', 'FR'])
+  assert.equal(await row.locator('.langs .selected').count(), 0)
+})
+
+test('a language filter stays removable if inspection replaces the reported language', async (t) => {
+  const { page, button, click, search } = await start(t, {
+    streams: (origin) => [{ filename: 'Reported.mkv', url: origin + '/media', subtitleTracks: ['ja'] }],
+  })
+  await search()
+  await click('Japanese')
+  await click('Inspect tracks')
+  await page.getByText('No files match your filters').waitFor()
+  assert.equal(await button('Japanese').getAttribute('aria-pressed'), 'true')
+  await click('Japanese')
+  await page.locator('.filename').waitFor()
+  assert.equal(await button('Japanese').count(), 0)
+  assert.equal(await page.locator('.langs .selected').count(), 0)
+})
+
 test('Watch remains in reach through inspection and plays the same file immediately afterwards', async (t) => {
   const { page, search } = await start(t)
   await search()
