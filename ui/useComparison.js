@@ -71,15 +71,11 @@ export function useComparison({ nav, state, saved, detail, fail }) {
       const matches = next.rows.filter(
         (r) =>
           r.file === favorite.file &&
-          (favorite.sourceRef ? r.sourceRef === favorite.sourceRef : r.source === favorite.source) &&
+          r.sourceRef === favorite.sourceRef &&
           (!favorite.hash || r.hash === favorite.hash) &&
           (favorite.fileIdx == null || r.fileIdx === favorite.fileIdx),
       )
-      if (
-        matches.length === 1 &&
-        !Object.values(next.states).some((s) => s.error && s.label === favorite.source)
-      )
-        detail(matches[0])
+      if (matches.length === 1) detail(matches[0])
       else
         fail(
           matches.length > 1

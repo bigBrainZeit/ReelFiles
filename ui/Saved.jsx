@@ -51,7 +51,7 @@ export function bookmark(title = {}, row) {
           id || name,
           season,
           episode,
-          row?.sourceRef || row?.source,
+          row?.sourceRef,
           row?.file,
           row?.hash,
           ...(row ? [row.fileIdx] : []),

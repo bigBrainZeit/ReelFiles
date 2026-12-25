@@ -111,6 +111,7 @@ async function start(t, { files, provider, streams, transferFiles, existing, con
             ? [dune]
             : Array.from({ length: 36 }, (_, i) => ({ ...dune, id: 'tt20000' + i, name: 'Film ' + i })),
         })
+      if (path.startsWith('/stream/') && req.url.endsWith('?offline')) return res.writeHead(503).end()
       if (path.startsWith('/stream/'))
         return send({
           streams:
@@ -588,8 +589,13 @@ test('clear history still removes playback positions after removing the last sea
   assert(await button('Clear history').isDisabled())
 })
 
-test('favorite resolves the second identically named result and keeps a zero-count filter visible', async (t) => {
-  const { page, click, search } = await start(t)
+test('favorite survives a same-name source failure and keeps a zero-count filter visible', async (t) => {
+  const { page, click, search, origin, button, calls } = await start(t)
+  await click('Sources')
+  await page.getByLabel('Manifest URL').fill(origin + '/manifest.json?offline')
+  await click('Add source')
+  await button('Test connection').nth(1).waitFor()
+  await click('Browse')
   await search()
   const file = page.locator('.filename').filter({ hasText: 'Pack.1080p.mkv' })
   await file.nth(1).click()
@@ -598,6 +604,7 @@ test('favorite resolves the second identically named result and keeps a zero-cou
   await click('Favorites & history')
   await click('Pack.1080p.mkv')
   await page.getByText('Torrent file index').waitFor()
+  assert.equal(calls.filter((p) => p.startsWith('/stream/') && p.endsWith('?offline')).length, 2)
   assert.equal(
     await page.locator('dt').filter({ hasText: 'Torrent file index' }).locator('+ dd').textContent(),
     '1',
