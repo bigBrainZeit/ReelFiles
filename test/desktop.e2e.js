@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
+  mkdirSync,
   mkdtempSync,
   rmSync,
   copyFileSync,
@@ -112,6 +113,10 @@ for (const mode of ['portable launcher', 'extracted Windows app']) {
   test(`${mode} confirms the packaged version`, { skip: process.platform !== 'win32' }, async (t) => {
     const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'reelfiles-portable-')))
     t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }))
+    const roaming = join(home, 'AppData', 'Roaming')
+    const local = join(home, 'AppData', 'Local')
+    mkdirSync(roaming, { recursive: true })
+    mkdirSync(local, { recursive: true })
     const stage = mkdtempSync(join(home, '.reelfiles-update-'))
     const target = join(home, 'ReelFiles.exe')
     const marker = join(stage, 'ready')
@@ -130,8 +135,8 @@ for (const mode of ['portable launcher', 'extracted Windows app']) {
         USERPROFILE: home,
         TEMP: home,
         TMP: home,
-        APPDATA: home,
-        LOCALAPPDATA: home,
+        APPDATA: roaming,
+        LOCALAPPDATA: local,
         ELECTRON_ENABLE_LOGGING: 'true',
         ELECTRON_ENABLE_STACK_DUMPING: 'true',
         RF_STAGE: stage,
