@@ -2,7 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { mkdtempSync, rmSync, copyFileSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import {
+  mkdtempSync,
+  rmSync,
+  copyFileSync,
+  writeFileSync,
+  existsSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
@@ -104,15 +112,15 @@ test(
   'portable launcher starts and acknowledges the packaged version',
   { skip: process.platform !== 'win32' },
   async (t) => {
-    const home = mkdtempSync(join(tmpdir(), 'reelfiles-portable-'))
+    const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'reelfiles-portable-')))
     t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }))
     const stage = mkdtempSync(join(home, '.reelfiles-update-'))
     const target = join(home, 'ReelFiles.exe')
     const marker = join(stage, 'ready')
-    const log = join(home, 'electron.log')
     copyFileSync(resolve('release/ReelFiles-Portable-x64.exe'), target)
     writeFileSync(join(stage, 'Previous.exe'), 'backup')
     const launcher = spawn(target, [], {
+      stdio: ['ignore', 'inherit', 'inherit'],
       env: {
         ...process.env,
         PORT: '0',
@@ -122,7 +130,7 @@ test(
         APPDATA: home,
         LOCALAPPDATA: home,
         ELECTRON_ENABLE_LOGGING: 'true',
-        ELECTRON_LOG_FILE: log,
+        ELECTRON_ENABLE_STACK_DUMPING: 'true',
         RF_STAGE: stage,
         RF_VERSION: pkg.version,
         RF_TARGET: target,
@@ -133,7 +141,6 @@ test(
       if (!existsSync(marker)) {
         const status =
           launcher.exitCode === null ? 'timed out after 90s' : 'exited with code ' + launcher.exitCode
-        if (existsSync(log)) t.diagnostic(readFileSync(log, 'utf8').slice(-2000))
         assert.fail(`Portable launcher ${status} before confirming version ${pkg.version}`)
       }
       assert.equal(readFileSync(marker, 'utf8'), pkg.version)
