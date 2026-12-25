@@ -102,6 +102,7 @@ test(
     const stage = mkdtempSync(join(home, '.reelfiles-update-'))
     const target = join(home, 'ReelFiles.exe')
     const marker = join(stage, 'ready')
+    const log = join(home, 'electron.log')
     copyFileSync(resolve('release/ReelFiles-Portable-x64.exe'), target)
     writeFileSync(join(stage, 'Previous.exe'), 'backup')
     const launcher = spawn(target, [], {
@@ -113,6 +114,8 @@ test(
         TMP: home,
         APPDATA: home,
         LOCALAPPDATA: home,
+        ELECTRON_ENABLE_LOGGING: 'true',
+        ELECTRON_LOG_FILE: log,
         RF_STAGE: stage,
         RF_VERSION: pkg.version,
         RF_TARGET: target,
@@ -120,6 +123,12 @@ test(
     })
     try {
       for (let i = 0; i < 360 && launcher.exitCode === null && !existsSync(marker); i++) await delay(250)
+      if (!existsSync(marker)) {
+        const status =
+          launcher.exitCode === null ? 'timed out after 90s' : 'exited with code ' + launcher.exitCode
+        if (existsSync(log)) t.diagnostic(readFileSync(log, 'utf8').slice(-2000))
+        assert.fail(`Portable launcher ${status} before confirming version ${pkg.version}`)
+      }
       assert.equal(readFileSync(marker, 'utf8'), pkg.version)
     } finally {
       if (launcher.exitCode === null && launcher.pid)
