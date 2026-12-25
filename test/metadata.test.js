@@ -5,8 +5,11 @@ import { cacheHint, infoHash, readTorrent, listedFiles } from '../src/torrents.j
 import { describe, inspected } from '../src/metadata.js'
 import { withFileInfo } from '../src/fileInfo.js'
 import { entry, getTorrent } from '../src/sources.js'
+import { formatter } from '../ui/formatter.js'
 import { enrichResults } from '../ui/results.js'
 import { matches, sorted, baseFilters as base } from '../ui/filter.js'
+
+const addon = { label: 'Add-on', address: 'https://example.invalid/manifest.json' }
 
 test('Slovak audio, filename and external subtitles cannot confirm embedded subtitles', () => {
   const row = describe(
@@ -94,9 +97,7 @@ test('combine filters and keep missing sizes last in both directions', () => {
     assert.equal(sorted([row, { bytes: 0 }, { bytes: 1024 }], { key: 'bytes', asc }).at(-1).bytes, 0)
 })
 
-test('AIOStreams formatter lines carry distinct dispositions and optional hash without confusing empty values', async () => {
-  const { entry } = await import('../src/sources.js')
-  const { formatter } = await import('../ui/formatter.js')
+test('AIOStreams formatter lines carry distinct dispositions and optional hash without confusing empty values', () => {
   const fields = [
     'Czech, Slovak, English',
     'Czech',
@@ -122,11 +123,7 @@ test('AIOStreams formatter lines carry distinct dispositions and optional hash w
     'local',
   ]
   const description = 'Film.mkv\n' + formatter.replace(/\{[^}]+\}/g, () => fields.shift() ?? '')
-  const { data, magnet } = entry(
-    { description },
-    { label: 'AIOStreams', address: 'https://example.invalid/manifest.json' },
-    'movie/tt0120737',
-  )
+  const { data, magnet } = entry({ description }, addon, 'movie/tt0120737')
   assert.ok(magnet)
   assert.equal(data.rdCached, true)
   assert.equal(data.file, 'source.mkv')
@@ -150,7 +147,13 @@ test('AIOStreams formatter lines carry distinct dispositions and optional hash w
     ],
   )
   assert.equal(data.audio[0].lang, 'en')
-  assert.equal(describe({ description: 'Embedded subtitles: \nAudio tracks: Slovak' }).evidence, 'unknown')
+  const duplicate = describe({
+    description:
+      'Media filename: Sample.mkv\nMedia filename: Other.mkv\nEmbedded subtitles: \nAUDIO TRACKS: English\nAudio tracks: Slovak',
+  })
+  assert.equal(duplicate.file, 'Sample.mkv')
+  assert.equal(duplicate.evidence, 'unknown')
+  assert.equal(duplicate.audio[0].lang, 'en')
 })
 
 test('direct Torrentio releases use provider statistics and preserve zero seeders', () => {
@@ -228,8 +231,7 @@ test('library matching checks later pages and prefers an already downloaded tran
   assert.deepEqual((await client.matches())[hash.toLowerCase()], { id: 'later', status: 'downloaded' })
 })
 
-test('Nuvio-style results expose file identity and release hints separately from track evidence', async () => {
-  const { entry } = await import('../src/sources.js')
+test('Nuvio-style results expose file identity and release hints separately from track evidence', () => {
   const resolve = {
     infoHash: 'a'.repeat(40),
     fileIdx: 0,
@@ -257,7 +259,7 @@ test('Nuvio-style results expose file identity and release hints separately from
   }
   const { data } = entry(
     { clientResolve: resolve, subtitles: [{ lang: 'slk', url: 'https://example.invalid/private' }] },
-    { address: 'https://example.invalid/manifest.json', label: 'test' },
+    addon,
     'movie/tt1234567',
   )
   assert.equal(data.fileIdx, 0)
@@ -324,9 +326,8 @@ test('search automatically uses the matching inline file without opening a strea
     { path: 'S2/show.mkv', size: 42, media_info: { subtitle: [{ lang: 'eng' }] } },
     { path: 'S1/show.srt', size: 7 },
   ]
-  const source = { label: 'Embedded', address: 'https://example.invalid/manifest.json' }
   const result = (filename, size) =>
-    entry({ behaviorHints: { filename, videoSize: size, files } }, source).data
+    entry({ behaviorHints: { filename, videoSize: size, files } }, addon).data
   const row = result('show.mkv', 37)
   assert.equal(row.evidence, 'reported')
   assert.equal(row.infoSource, 'Add-on media info')

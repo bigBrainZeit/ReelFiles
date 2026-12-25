@@ -124,8 +124,8 @@ export function stremThruInfo(wire) {
 
 export function inspected(result) {
   const list = result?.media?.track
-  if (!list?.some((t) => t['@type'] === 'Video')) throw Error('Video tracks unavailable')
-  const video = list.find((t) => t['@type'] === 'Video')
+  const video = list?.find((t) => t['@type'] === 'Video')
+  if (!video) throw Error('Video tracks unavailable')
   const general = list.find((t) => t['@type'] === 'General') || {}
   const subs = tracks(list.filter((t) => t['@type'] === 'Text'))
   const audio = tracks(list.filter((t) => t['@type'] === 'Audio'))
@@ -149,15 +149,12 @@ export function inspected(result) {
   }
 }
 
-function formattedTracks(detail) {
+function formattedTracks(field) {
   const values = (name) =>
-    detail
-      .split('\n')
-      .find((line) => line.toLowerCase().startsWith(name + ':'))
-      ?.slice(name.length + 1)
+    field(name, true)
       .split(/[,|/]/)
       .map((s) => s.trim())
-      .filter(Boolean) || []
+      .filter(Boolean)
   const marked = [
     ...values('non-forced tracks').map((lang) => ({ lang, forced: false })),
     ...values('forced tracks').map((lang) => ({ lang, forced: true })),
@@ -182,9 +179,9 @@ export function describe(raw, source) {
   const stream = resolve.stream?.raw || {}
   const parsed = stream.parsed || {}
   const lines = detail.split('\n')
-  const field = (name) =>
+  const field = (name, ignoreCase = false) =>
     lines
-      .find((line) => line.startsWith(name + ':'))
+      .find((line) => (ignoreCase ? line.toLowerCase() : line).startsWith(name + ':'))
       ?.slice(name.length + 1)
       .trim() || ''
   const stats = detail.match(/^\s*👤\s*(\d+)\s*(?:💾\s*([^⚙🌐\n]+))?(?:⚙\uFE0F?|🌐)\s*(.+)$/mu)
@@ -226,7 +223,7 @@ export function describe(raw, source) {
   const edition = text.match(
     /extended|theatrical|director['’]?s[ ._-]cut|remastered|uncut|special[ ._-]edition/i,
   )?.[0]
-  const formatted = formattedTracks(detail)
+  const formatted = formattedTracks(field)
   const subs = tracks(h.subtitleTracks ?? raw.subtitleTracks ?? h.embeddedSubtitles ?? formatted.subs)
   const measured = stremThruInfo(h.media_info || raw.media_info)
   const fileIdx = raw.fileIdx ?? h.fileIdx ?? resolve.fileIdx ?? stream.fileIdx

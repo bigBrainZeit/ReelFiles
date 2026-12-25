@@ -34,7 +34,7 @@ test('TMDB bearer search stays lightweight and enriches the selected movie by na
         }
     },
   )
-  assert.equal(await provider.check(), true)
+  await provider.check()
   const results = await provider.search('movie', 'Dune & more')
   assert.equal(calls.length, 2)
   assert.equal(calls[1].searchParams.get('query'), 'Dune & more')
@@ -233,6 +233,7 @@ test('Provider clients reject unsafe paths, unlinked movies, and failures withou
       return { id: 5, data: { id: 5 } }
     })
     assert.equal(await provider.title('movie', { id: 'tt123456/../' }), null)
+    assert.equal(await provider.title('movie', { id: 'tt123456/../', tmdbId: '5', tvdbId: '5' }), null)
     assert.equal(await provider.title('movie', { tmdbId: '../1', tvdbId: '1?api_key=' }), null)
     assert.deepEqual(await provider.episodes({ id: 'tt123456' }, -1), [])
     assert.deepEqual(await provider.search('bad/type', 'query'), [])

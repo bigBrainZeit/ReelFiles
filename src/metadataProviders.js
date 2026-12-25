@@ -1,4 +1,4 @@
-import { jsonRequest, Problem } from './http.js'
+import { Problem } from './http.js'
 
 const items = (value) => (Array.isArray(value) ? value.filter(Boolean) : [])
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
@@ -18,6 +18,15 @@ const year = (value) => String(value || '').match(/^\d{4}/)?.[0] || ''
 const videoId = (key) => (/^[\w-]{11}$/.test(text(key)) ? text(key) : '')
 const rating = (n) => (Number.isFinite(n) && n > 0 && n <= 10 ? n.toFixed(1) : '')
 
+function providerIdResolver(nativeKey, find) {
+  return (type, ids) => {
+    const id = imdb(ids.id)
+    if (!validType(type) || (ids.id && !id)) return
+    if (ids[nativeKey]) return numericId(ids[nativeKey])
+    if (id) return find(type, id)
+  }
+}
+
 async function send(request, service, url, options) {
   try {
     return await request(url.href, options)
@@ -35,6 +44,7 @@ function tmdbImage(path, width = 342) {
 }
 
 function tmdbCard(m, type) {
+  const score = rating(m.vote_average)
   return {
     id: imdb(m.external_ids?.imdb_id || m.imdb_id),
     tmdbId: numericId(m.id),
@@ -46,13 +56,13 @@ function tmdbCard(m, type) {
     released: date(m.release_date || m.first_air_date),
     poster: tmdbImage(m.poster_path),
     background: tmdbImage(m.backdrop_path, 1280),
-    rating: rating(m.vote_average),
-    ratingSource: rating(m.vote_average) ? 'TMDB' : '',
+    rating: score,
+    ratingSource: score ? 'TMDB' : '',
     description: text(m.overview),
   }
 }
 
-export function tmdbProvider({ language = 'en', tmdbKey, tmdbToken }, request = jsonRequest) {
+export function tmdbProvider({ language = 'en', tmdbKey, tmdbToken }, request) {
   async function get(path, params = {}) {
     const url = new URL('https://api.themoviedb.org/3/' + path)
     url.search = new URLSearchParams(params)
@@ -67,19 +77,15 @@ export function tmdbProvider({ language = 'en', tmdbKey, tmdbToken }, request = 
   }
 
   const resource = (type) => (type === 'movie' ? 'movie' : 'tv')
-  async function resolve(type, ids) {
-    if (!validType(type) || (ids.id && !imdb(ids.id))) return
-    if (ids.tmdbId) return numericId(ids.tmdbId)
-    if (!imdb(ids.id)) return
-    const found = await get('find/' + imdb(ids.id), { external_source: 'imdb_id' })
+  const resolve = providerIdResolver('tmdbId', async (type, id) => {
+    const found = await get('find/' + id, { external_source: 'imdb_id' })
     return numericId(found?.[resource(type) + '_results']?.[0]?.id)
-  }
+  })
 
   return {
     async check() {
       if (!(await get('authentication'))?.success)
         throw new Problem('TMDB credentials could not be verified.', 502)
-      return true
     },
     async search(type, query) {
       if (!validType(type) || !text(query)) return []
@@ -179,7 +185,7 @@ function remoteIds(value) {
 const matches = (code, language) =>
   typeof code === 'string' && /^[a-z]{2,3}$/.test(code) && Intl.getCanonicalLocales(code)[0] === language
 
-export function tvdbProvider({ language = 'en', tvdbKey, tvdbPin }, request = jsonRequest) {
+export function tvdbProvider({ language = 'en', tvdbKey, tvdbPin }, request) {
   const base = 'https://api4.thetvdb.com/v4/'
   let session, expires
   async function login() {
@@ -194,11 +200,13 @@ export function tvdbProvider({ language = 'en', tvdbKey, tvdbPin }, request = js
     return token
   }
 
+  function setSession(token) {
+    session = Promise.resolve(token)
+    expires = Date.now() + 24 * 60 * 60 * 1000
+  }
+
   async function get(path, params = {}) {
-    if (!session || Date.now() >= expires) {
-      session = login()
-      expires = Date.now() + 24 * 60 * 60 * 1000
-    }
+    if (!session || Date.now() >= expires) setSession(login())
     const url = new URL(base + path)
     url.search = new URLSearchParams(params)
     const active = session
@@ -214,15 +222,12 @@ export function tvdbProvider({ language = 'en', tvdbKey, tvdbPin }, request = js
     }
   }
 
-  async function resolve(type, ids) {
-    if (!validType(type) || (ids.id && !imdb(ids.id))) return
-    if (ids.tvdbId) return numericId(ids.tvdbId)
-    if (!imdb(ids.id)) return
-    const found = await get('search/remoteid/' + imdb(ids.id))
+  const resolve = providerIdResolver('tvdbId', async (type, id) => {
+    const found = await get('search/remoteid/' + id)
     return items(found?.data)
       .map((r) => numericId(r[type]?.id))
       .find(Boolean)
-  }
+  })
 
   function localized(entries, field, lang = language) {
     return text(items(entries).find((t) => matches(t.language, lang) && t[field])?.[field])
@@ -246,10 +251,7 @@ export function tvdbProvider({ language = 'en', tvdbKey, tvdbPin }, request = js
 
   return {
     async check() {
-      const token = await login()
-      session = Promise.resolve(token)
-      expires = Date.now() + 24 * 60 * 60 * 1000
-      return true
+      setSession(await login())
     },
     async search(type, query) {
       if (!validType(type) || !text(query)) return []
