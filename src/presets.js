@@ -1,5 +1,6 @@
 export const starWarsManifest =
   'https://raw.githubusercontent.com/tapframe/addon-star-wars/e0adead883c76f57211d17b283c5b02cdf8c4747/src/manifest.json'
+export const criterionManifest = 'https://kendall-lang.github.io/criterion-stremio/manifest.json'
 
 export const presets = [
   {
@@ -48,7 +49,7 @@ export const presets = [
     name: 'Criterion Collection',
     group: 'Catalogs',
     description: 'Classic and contemporary films by genre',
-    address: 'https://kendall-lang.github.io/criterion-stremio/manifest.json',
+    address: criterionManifest,
   },
   {
     name: 'TorrentsDB',

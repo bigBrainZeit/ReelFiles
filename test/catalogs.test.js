@@ -68,3 +68,23 @@ test('Star Wars Quick Add reads movie and series records and never evaluates scr
   await assert.rejects(catalog(source, 0))
   assert.equal(globalThis.unexpected, undefined)
 })
+
+test('Criterion ends on a short page and keeps the selected genre for full pages', async (t) => {
+  const host = service(t, 'https://kendall-lang.github.io', '/criterion-stremio/manifest.json', [
+    {
+      type: 'movie',
+      id: 'criterion-popular',
+      extra: [{ name: 'skip' }, { name: 'genre', options: ['Action', 'Drama'] }],
+    },
+  ])
+  const path = '/criterion-stremio/catalog/movie/criterion-popular/genre='
+  const titles = Array.from({ length: 100 }, (_, i) => ({ id: 'tt' + (1000000 + i) }))
+  host.intercept({ path: path + 'Action.json' }).reply(200, { metas: titles.slice(0, 39) })
+  host.intercept({ path: path + 'Drama.json' }).reply(200, { metas: titles })
+  host.intercept({ path: path + 'Drama&skip=100.json' }).reply(200, { metas: titles.slice(0, 37) })
+  const source = await connectSource({ preset: 'Criterion Collection' })
+  assert.equal((await catalog(source, 0, 0, 'Action')).nextSkip, null)
+  const { nextSkip } = await catalog(source, 0, 0, 'Drama')
+  assert.equal(nextSkip, 100)
+  assert.equal((await catalog(source, 0, nextSkip, 'Drama')).nextSkip, null)
+})

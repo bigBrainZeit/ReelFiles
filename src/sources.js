@@ -4,7 +4,7 @@ import { cacheHint, infoHash, listedFiles } from './torrents.js'
 import { contents, withFileInfo } from './fileInfo.js'
 import { describe } from './metadata.js'
 import { bytes, endpoint, jsonRequest, Problem } from './http.js'
-import { presets, starWarsManifest } from './presets.js'
+import { criterionManifest, presets, starWarsManifest } from './presets.js'
 
 const imdb = /^tt[0-9]{5,12}$/
 const nativeId = /^(tmdb|tvdb):([1-9]\d{0,11})$/
@@ -182,7 +182,8 @@ export async function catalog(source, index, skip = 0, genre = '', metadata) {
       items.push(item)
     }
   }
-  return { items, nextSkip: list.paging && metas.length ? skip + metas.length : null }
+  const fullPage = source.address === criterionManifest ? metas.length === 100 : metas.length > 0
+  return { items, nextSkip: list.paging && fullPage ? skip + metas.length : null }
 }
 
 export function magnetFor(value) {
