@@ -5,6 +5,8 @@ export function comparison(title, version = 0, preferences = {}) {
 }
 
 export function useNavigation(leave, locked, dismissPlayback) {
+  const [libraryVisited, visitLibrary] = useState(false)
+  const [sourceGroup, setSourceGroup] = useState('All')
   const [route, show] = useState(() => ({
     page: 'Browse',
     view: comparison(),
@@ -44,6 +46,29 @@ export function useNavigation(leave, locked, dismissPlayback) {
     visit(next)
     // Keep only recent file comparisons in memory.
     if (index >= 50) stack.current[index - 50] = null
+  }
+  function go(p, group = 'All') {
+    if (p === 'Home') {
+      push({ page: 'Browse', view: comparison(), search: {} })
+      return
+    }
+    if (p === 'Library') visitLibrary(true)
+    if (p === 'Sources') setSourceGroup(group)
+    if (p === route.page && !route.selected) {
+      window.scrollTo(0, 0)
+      return
+    }
+    push({ page: p, scroll: scrollFor(p) })
+  }
+
+  function scrollFor(page) {
+    return (
+      stack.current
+        .slice(0, route.index)
+        .findLast(
+          (item) => item?.page === page && (page !== 'Browse' || item.view === route.view) && !item.selected,
+        )?.scroll || 0
+    )
   }
   useLayoutEffect(() => {
     window.scrollTo(0, route.scroll)
@@ -85,11 +110,8 @@ export function useNavigation(leave, locked, dismissPlayback) {
     redraw,
     back: !!stack.current[route.index - 1],
     forward: !!stack.current[route.index + 1],
-    scrollFor: (page) =>
-      stack.current
-        .slice(0, route.index)
-        .findLast(
-          (item) => item?.page === page && (page !== 'Browse' || item.view === route.view) && !item.selected,
-        )?.scroll || 0,
+    go,
+    libraryVisited,
+    sourceGroup,
   }
 }
