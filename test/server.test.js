@@ -926,6 +926,26 @@ async function liveFixture(t, options = {}) {
   return { call, calls, request: { id: file.id, hash, confirm: true } }
 }
 
+test('the library reads every transfer page without a client paging flag', async (t) => {
+  const transfers = Array.from({ length: 101 }, (_, i) => ({
+    id: 'T' + i,
+    filename: 'File ' + i,
+    status: 'downloaded',
+  }))
+  const { call, calls } = await liveFixture(t, {
+    library: (page) => transfers.slice((page - 1) * 100, page * 100),
+  })
+  const rows = await call('library')
+  assert.deepEqual(
+    rows.map((row) => row.id),
+    transfers.map((t) => t.id),
+  )
+  assert.deepEqual(
+    calls.filter((c) => c.path.startsWith('/torrents?')).map((c) => c.path),
+    ['/torrents?limit=100&page=1', '/torrents?limit=100&page=2'],
+  )
+})
+
 test('live tests require a confirmed single result and bypass stale library matches', async (t) => {
   const original = { id: 'KEEP', hash, status: 'downloaded' }
   const { call, calls, request } = await liveFixture(t, { library: (page) => (page === 1 ? [] : [original]) })

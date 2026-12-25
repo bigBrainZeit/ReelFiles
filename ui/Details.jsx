@@ -484,7 +484,7 @@ export function Library({ connected, active, scroll, setup, open, revision, save
     let cancelled = false
     wait(true)
     setError('')
-    api('library', { all: true })
+    api('library')
       .then((data) => {
         if (!cancelled) setRows(data)
       })
