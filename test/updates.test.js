@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { downloadUpdate, latest, selectUpdate } from '../src/releases.js'
+import { downloadUpdate, latest, packages, selectUpdate } from '../src/releases.js'
 import { installTarget, pendingStart } from '../src/install.js'
 import { createUpdater } from '../src/updater.js'
 
@@ -26,6 +26,28 @@ function temporary(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
 }
+
+test('the release workflow publishes the filenames produced by packaging and expected by the updater', () => {
+  const source = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const workflow = source('.github/workflows/release.yml')
+  const macName = packages[mac]
+  const winName = packages['win32-x64']
+  const builds = [...workflow.matchAll(/- runner: (macos|windows)-\S+\s+asset: (\S+)/g)]
+  assert.deepEqual(Object.fromEntries(builds.map(([, os, name]) => [os, name])), {
+    macos: macName,
+    windows: winName,
+  })
+  assert.equal(workflow.match(/ditto [^\r\n]+ release\/(\S+)/)?.[1], macName)
+  assert.equal(source('scripts/portable.nsi').match(/OutFile "\.\.\/release\/([^"]+)"/)?.[1], winName)
+  assert.ok(source('scripts/package.js').includes("signWindows('release/" + winName + "')"))
+  assert.deepEqual(
+    workflow
+      .match(/files=\(([^)]+)\)/)?.[1]
+      .split(/\s+/)
+      .sort(),
+    [macName, winName].sort(),
+  )
+})
 
 test('only newer stable versions with one matching uploaded package are offered', () => {
   assert.equal(update.version, '0.10.0')
