@@ -4,7 +4,7 @@ import { cacheHint, infoHash, listedFiles } from './torrents.js'
 import { contents, withFileInfo } from './fileInfo.js'
 import { describe } from './metadata.js'
 import { bytes, endpoint, jsonRequest, Problem } from './http.js'
-import { presets } from './presets.js'
+import { presets, starWarsManifest } from './presets.js'
 
 const imdb = /^tt[0-9]{5,12}$/
 const nativeId = /^(tmdb|tvdb):([1-9]\d{0,11})$/
@@ -125,6 +125,27 @@ export async function catalogTitle(source, type, titleId, metadata) {
   throw new Problem('This catalog did not supply an IMDb link for this title.')
 }
 
+async function starWarsTitles(id) {
+  if (!/^sw-[a-z]+(?:-[a-z]+)*$/.test(id)) throw new Problem('Unknown Star Wars list.')
+  const name = id.slice(3).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())
+  const url = new URL('../Data/' + name + 'Data.js', starWarsManifest)
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000) })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new Problem('Star Wars list returned HTTP ' + response.status, 502)
+  }
+  const text = (await bytes(response, 2 * 1024 * 1024)).toString()
+  const data = /^module\.exports = (\[.*\]);\s*$/s.exec(text)
+  if (!data) throw new Problem('Invalid Star Wars list.', 502)
+  return JSON.parse(data[1]).map(({ imdbId, type, title, releaseYear, genres }) => ({
+    id: imdbId,
+    type,
+    name: title,
+    year: releaseYear,
+    genres: genres?.map((genre) => genre.name),
+  }))
+}
+
 export async function catalog(source, index, skip = 0, genre = '', metadata) {
   const list = source?.catalogs?.[index]
   if (!source?.enabled || !Number.isInteger(index) || !list) throw new Problem('Choose an enabled catalog.')
@@ -141,7 +162,10 @@ export async function catalog(source, index, skip = 0, genre = '', metadata) {
     '/' +
     encodeURIComponent(list.id) +
     (params.length ? '/' + params.join('&') : '')
-  const { metas } = await jsonRequest(resourceURL(source, path))
+  const metas =
+    source.address === starWarsManifest
+      ? await starWarsTitles(list.id)
+      : (await jsonRequest(resourceURL(source, path))).metas
   if (!Array.isArray(metas)) throw new Problem('This catalog did not return a title list.')
   const items = []
   for (const m of metas) {

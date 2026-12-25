@@ -41,6 +41,8 @@ Home starts with an empty search. Click **ReelFiles** to return there, or use **
 2. Select a provider and a list. Try **Streaming Catalogs** for a platform, **Film Festivals** for an award or **Star Wars Universe** for a timeline. Where offered, **Filter list** shows the provider’s genres, years, languages or other choices. **Load more** keeps the selected filter.
 3. Pick a movie to compare files. For a series, choose the season and episode first. File searches go to enabled indexers that support the title type. A catalog listing does not establish regional availability, audio or embedded subtitles.
 
+Quick Add uses the [community Marvel catalog](https://github.com/Kellogs12/marvel-dc-stremio) and the [May 2025 Star Wars Universe lists](https://github.com/tapframe/addon-star-wars/tree/e0adead883c76f57211d17b283c5b02cdf8c4747). If you connected either suspended service, remove that source and add it again through Quick Add.
+
 ReelFiles accepts IMDb-linked movies and series, including supported mixed lists. For a TMDB ID it first asks the catalog for an IMDb match if the catalog supports metadata. Connected TMDB and TheTVDB providers can resolve their own IDs when a card has no IMDb link. Only the selected card needs a lookup. If there is no IMDb match, try searching by name. Lists that require a text search, private history or another unsupported parameter stay hidden. If a provider changes its lists or filters, reconnect the add-on with its manifest link.
 
 Filter by **Source** to isolate a connection or **Indexer** to isolate a provider reported by an add-on or Prowlarr. Public indexers normally return torrent references. Add a result to Real-Debrid and select a file before inspecting, playing, casting or downloading it.

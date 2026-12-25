@@ -1,3 +1,6 @@
+export const starWarsManifest =
+  'https://raw.githubusercontent.com/tapframe/addon-star-wars/e0adead883c76f57211d17b283c5b02cdf8c4747/src/manifest.json'
+
 export const presets = [
   {
     name: 'Torrentio',
@@ -153,13 +156,13 @@ export const presets = [
     name: 'Marvel',
     group: 'Catalogs',
     description: 'MCU chronology, release order, X-Men and animation',
-    address: 'https://addon-marvel.gonp.deno.net/manifest.json',
+    address: 'https://kellogs12.github.io/marvel-dc-stremio/marvel/manifest.json',
   },
   {
     name: 'Star Wars Universe',
     group: 'Catalogs',
-    description: 'Movies and series by timeline, saga and era',
-    address: 'https://addon-star-wars-u9e3.onrender.com/manifest.json',
+    description: 'Movies and series by timeline, saga and era · May 2025 edition',
+    address: starWarsManifest,
   },
   {
     name: 'Nami Catalogs',
