@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
+import { listen } from './http.js'
 import { createServer } from 'node:http'
 import { mkdtempDisposableSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -54,17 +54,19 @@ async function fixture(address) {
   if (path.includes(sequel.id)) return { meta: sequel }
   return {}
 }
-async function listen(t, server) {
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  t.after(() => {
-    server.closeAllConnections()
-    server.close()
-  })
-  return 'http://127.0.0.1:' + server.address().port
+async function browserPage(t, options) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  t.after(() => browser.close())
+  const page = await browser.newPage(options)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  t.after(() => assert.deepEqual(errors, []))
+  page.setDefaultTimeout(8000)
+  await page.route('https://**', (r) => r.abort())
+  return page
 }
 
-async function start(t, { files, provider, streams, transferFiles, existing } = {}) {
+async function start(t, { files, provider, streams, transferFiles, existing, connected } = {}) {
   const calls = []
   const selections = []
   const transfer = transferFiles || [
@@ -230,14 +232,7 @@ async function start(t, { files, provider, streams, transferFiles, existing } = 
     return Response.json({ status: 'success', redirectUrl: 'stremio:///detail/' + target })
   }
   const app = await listen(t, createApp({ rdBase: origin, metadataRequest: provider || fixture, dmmRequest }))
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1380, height: 850 } })
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  t.after(() => assert.deepEqual(errors, []))
-  page.setDefaultTimeout(8000)
-  await page.route('https://**', (r) => r.abort())
+  const page = await browserPage(t, { viewport: { width: 1380, height: 850 } })
   const button = (name) => page.getByRole('button', { name, exact: true })
   const click = (name) => button(name).click()
   const field = page.getByRole('textbox', { name: 'Search', exact: true })
@@ -247,8 +242,11 @@ async function start(t, { files, provider, streams, transferFiles, existing } = 
   await page.getByLabel('Manifest URL').fill(origin + '/manifest.json')
   await click('Add source')
   await button('Test connection').waitFor()
-  await click('Test connection')
-  await page.getByText('Connection verified', { exact: false }).first().waitFor()
+  if (connected) {
+    await page.getByLabel('Real-Debrid API token').fill('mock')
+    await click('Connect')
+    await page.getByText('Connected', { exact: true }).waitFor()
+  }
   await click('Browse')
   async function search() {
     await field.fill('Dune')
@@ -257,8 +255,16 @@ async function start(t, { files, provider, streams, transferFiles, existing } = 
     await page.getByRole('heading', { name: 'Dune', exact: true }).waitFor()
     await page.locator('.filename').first().waitFor()
   }
+  async function pilot() {
+    await page.getByLabel('Search type').selectOption('series')
+    await field.fill('Breaking')
+    await field.press('Enter')
+    await page.getByText('Breaking Bad', { exact: true }).first().click()
+    await click('1. Pilot')
+  }
   return {
     page,
+    pilot,
     origin,
     button,
     click,
@@ -274,11 +280,7 @@ async function start(t, { files, provider, streams, transferFiles, existing } = 
 
 test('a desktop release checks GitHub without credentials on first launch and leaves installation to the user', async (t) => {
   const app = await listen(t, createApp())
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 480, height: 620 } })
-  page.setDefaultTimeout(5000)
-  await page.route('https://**', (r) => r.abort())
+  const page = await browserPage(t, { viewport: { width: 480, height: 620 } })
   await page.addInitScript(() => {
     const calls = (window.updateCalls = [])
     const info = { supported: true, installed: '0.1.0' }
@@ -327,12 +329,8 @@ test('the offline comparison is interactive and stays out of the production app'
         /Offline demo|Demo source|Sample results|Fellowship of the Ring/,
       )
   }
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  t.after(() => browser.close())
-  const page = await browser.newPage({ offline: true })
-  page.setDefaultTimeout(8000)
+  const page = await browserPage(t, { offline: true })
   const unexpected = []
-  page.on('pageerror', (err) => unexpected.push(err.message))
   page.on('request', (req) => {
     if (/^https?:/.test(req.url())) unexpected.push(req.url())
   })
@@ -412,6 +410,10 @@ test('Library, history and source controls stay aligned and wrap when space runs
   const name = source.getByText('Studio', { exact: true })
   assert.equal(await name.evaluate((el) => el.getClientRects().length), 1)
   await aligned(source.getByLabel('Enabled'), button('Remove Studio'))
+  const check = page.waitForResponse('**/api/test-source')
+  await click('Test connection')
+  assert((await check).ok())
+  await source.getByText('Connection verified', { exact: false }).waitFor()
 })
 
 test('search suggestions and file controls fit desktop and compact views', async (t) => {
@@ -449,7 +451,7 @@ test('search suggestions and file controls fit desktop and compact views', async
 })
 
 test('Dune, comparison state, title history, episode changes and Home', async (t) => {
-  const { page, click, field, calls, search } = await start(t)
+  const { page, click, field, calls, search, pilot } = await start(t)
   await search()
   const choice = page.getByLabel('Select Pack.1080p.mkv').first()
   await choice.check()
@@ -473,11 +475,7 @@ test('Dune, comparison state, title history, episode changes and Home', async (t
   assert(await choice.isChecked())
   assert.equal(await page.getByPlaceholder('Filter files…').inputValue(), 'pack')
   assert.equal(await page.getByLabel('Sort files').inputValue(), 'file+')
-  await page.getByLabel('Search type').selectOption('series')
-  await field.fill('Breaking')
-  await field.press('Enter')
-  await page.getByText('Breaking Bad', { exact: true }).first().click()
-  await click('1. Pilot')
+  await pilot()
   await click('Change episode')
   await click('2. Next')
   await page.getByText(/Series · S01 E02/).waitFor()
@@ -748,11 +746,7 @@ test('actual MKV text is selectable and failed media cannot save an error docume
 })
 
 test('library search and sort span pages and a failed refresh hides stale transfers', async (t) => {
-  const { page, click, fail } = await start(t)
-  await click('Sources')
-  await page.getByLabel('Real-Debrid API token').fill('mock')
-  await click('Connect')
-  await page.getByText('Connected', { exact: true }).waitFor()
+  const { page, click, fail } = await start(t, { connected: true })
   await click('Library')
   await page.getByText(/101 transfers/).waitFor()
   const query = page.getByPlaceholder('Search all transfers…')
@@ -772,11 +766,7 @@ test('library search and sort span pages and a failed refresh hides stale transf
 })
 
 test('returning to Library refreshes external changes and preserves search, sort and scroll', async (t) => {
-  const { page, click } = await start(t)
-  await click('Sources')
-  await page.getByLabel('Real-Debrid API token').fill('mock')
-  await click('Connect')
-  await page.getByText('Connected', { exact: true }).waitFor()
+  const { page, click } = await start(t, { connected: true })
   let progress = 10
   await page.route('**/api/library', (r) =>
     r.fulfill({
@@ -815,6 +805,7 @@ test('returning to Library refreshes external changes and preserves search, sort
 
 test('multi-file and collection filters keep the parent torrent available beside Watch', async (t) => {
   const { page, search, click, button, calls, selections } = await start(t, {
+    connected: true,
     transferFiles: [
       { id: 2, path: 'Dune.2021.mkv', bytes: 100 },
       { id: 4, path: 'Dune.Part.Two.2024.mkv', bytes: 200 },
@@ -837,11 +828,6 @@ test('multi-file and collection filters keep the parent torrent available beside
       { filename: 'Dune.2021.2160p.mkv', infoHash: 'c'.repeat(40) },
     ],
   })
-  await click('Sources')
-  await page.getByLabel('Real-Debrid API token').fill('mock')
-  await click('Connect')
-  await page.getByText('Connected', { exact: true }).waitFor()
-  await click('Browse')
   await search()
   await click('Multi-file')
   assert.equal(await page.locator('tbody tr').count(), 2)
@@ -906,6 +892,7 @@ async function openPack(t, options = {}) {
     { path: 'Subs/Two.srt', size: 10 },
   ]
   const test = await start(t, {
+    connected: true,
     transferFiles: options.transferFiles || transferFiles,
     streams: (origin) => [
       { filename: 'One.mkv', files, infoHash: hash, fileIdx: 0, url: origin + '/media' },
@@ -915,12 +902,7 @@ async function openPack(t, options = {}) {
         : []),
     ],
   })
-  const { page, click, search } = test
-  await click('Sources')
-  await page.getByLabel('Real-Debrid API token').fill('mock')
-  await click('Connect')
-  await page.getByText('Connected', { exact: true }).waitFor()
-  await click('Browse')
+  const { page, search } = test
   await search()
   await test.button('Open folder · 2 videos').first().click()
   await page.locator('.pack-files > div').nth(2).waitFor()
@@ -1127,7 +1109,8 @@ test('folder Download stops before selecting anything for ambiguous paths', asyn
 })
 
 test('Complete isolates series runs and direct links offer confirmed host and magnet options', async (t) => {
-  const { page, click, field, calls } = await start(t, {
+  const { page, click, pilot, calls } = await start(t, {
+    connected: true,
     streams: [
       {
         filename: 'Breaking.Bad.S01E01.mkv',
@@ -1141,16 +1124,7 @@ test('Complete isolates series runs and direct links offer confirmed host and ma
       },
     ],
   })
-  await click('Sources')
-  await page.getByLabel('Real-Debrid API token').fill('mock')
-  await click('Connect')
-  await page.getByText('Connected', { exact: true }).waitFor()
-  await click('Browse')
-  await page.getByLabel('Search type').selectOption('series')
-  await field.fill('Breaking')
-  await field.press('Enter')
-  await page.getByText('Breaking Bad', { exact: true }).first().click()
-  await click('1. Pilot')
+  await pilot()
   await page.locator('.filename').first().waitFor()
   await click('Season packs')
   assert.equal(await page.locator('tbody tr').count(), 1)
@@ -1179,14 +1153,10 @@ test('Complete isolates series runs and direct links offer confirmed host and ma
 
 test('Cast reuses a matching library file, waits for confirmation and keeps DMM errors in the picker', async (t) => {
   const { page, click, search, calls, button } = await start(t, {
+    connected: true,
     existing: true,
     streams: [{ filename: 'First.S01E01.mkv', infoHash: hash, fileIdx: 9, url: 'https://host.example/play' }],
   })
-  await click('Sources')
-  await page.getByLabel('Real-Debrid API token').fill('mock')
-  await click('Connect')
-  await page.getByText('Connected', { exact: true }).waitFor()
-  await click('Browse')
   await search()
   await page.locator('.filename').first().click()
   await click('Cast')
@@ -1215,18 +1185,9 @@ test('Cast reuses a matching library file, waits for confirmation and keeps DMM 
 })
 
 test('season-pack cast is confirmed against the chosen episode', async (t) => {
-  const { page, click, field, calls } = await start(t)
+  const { page, click, pilot, calls } = await start(t, { connected: true })
   page.on('dialog', (d) => d.accept())
-  await click('Sources')
-  await page.getByLabel('Real-Debrid API token').fill('mock')
-  await click('Connect')
-  await page.getByText('Connected', { exact: true }).waitFor()
-  await click('Browse')
-  await page.getByLabel('Search type').selectOption('series')
-  await field.fill('Breaking')
-  await field.press('Enter')
-  await page.getByText('Breaking Bad', { exact: true }).first().click()
-  await click('1. Pilot')
+  await pilot()
   await page.locator('.filename').first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Add to Real-Debrid' }).click()
   await page.getByLabel(/First.S01E01/).check()
@@ -1276,11 +1237,7 @@ test('background download can be cancelled across navigation without starting a 
 })
 
 test('partial transfer offers a separate confirmed add and keeps the original', async (t) => {
-  const { page, click, calls } = await start(t)
-  await click('Sources')
-  await page.getByLabel('Real-Debrid API token').fill('mock')
-  await click('Connect')
-  await page.getByText('Connected', { exact: true }).waitFor()
+  const { page, click, calls } = await start(t, { connected: true })
   await click('Library')
   await page.getByPlaceholder('Search all transfers…').fill('hidden')
   await page.getByText('A hidden result').click()

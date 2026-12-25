@@ -82,10 +82,6 @@ test('a public repo without releases is distinct from an inaccessible repo', asy
     '/repos/bigBrainZeit/ReelFiles/releases/latest',
     '/repos/bigBrainZeit/ReelFiles/releases',
   ])
-  assert.deepEqual(await latest('0.1.0', mac, () => Response.json(release)), {
-    status: 'available',
-    update,
-  })
 })
 
 test('the first installed release can check, then fetch the next stable build on each platform', async (t) => {
@@ -108,8 +104,10 @@ test('the first installed release can check, then fetch the next stable build on
     assert.deepEqual(await check(), { status: 'current' })
     published = release
     const result = await check()
-    assert.equal(result.status, 'available')
-    assert.equal(result.update.name, expected.name)
+    assert.deepEqual(result, {
+      status: 'available',
+      update: { ...update, id: expected.id, name: expected.name },
+    })
     const path = join(dir, result.update.name)
     await downloadUpdate(result.update, path, request)
     assert.deepEqual(readFileSync(path), bytes)
@@ -167,7 +165,7 @@ test('only the app bundle or outer portable executable can be replaced', (t) => 
 function fixture(t) {
   const dir = temporary(t)
   const events = []
-  const mock = { dir, events, live: false, confirm: 0, update }
+  const mock = { dir, events, operation: '', confirm: 0, update }
   const updater = createUpdater({
     app: {
       isPackaged: true,
@@ -176,7 +174,7 @@ function fixture(t) {
     },
     platform: mac,
     executable: join(dir, 'ReelFiles.app', 'Contents', 'MacOS', 'ReelFiles'),
-    server: { pendingOperation: () => mock.operation || (mock.live && 'Real-Debrid live test') },
+    server: { pendingOperation: () => mock.operation },
     dialog: {
       showMessageBox: async (_window, options) => {
         assert.equal(options.defaultId, 0)
@@ -194,7 +192,7 @@ function fixture(t) {
       assert.deepEqual(asset, update)
       assert.equal(platform, mac)
       events.push('prepare')
-      if (mock.startLive) mock.live = true
+      if (mock.startDuringPrepare) mock.operation = mock.startDuringPrepare
       return () => events.push('cancel')
     },
   })
@@ -238,27 +236,21 @@ test('confirmation and a matching second check precede any installation', async 
   assert.equal(f.installing(), false)
 })
 
-test('a pending DMM cast prevents an update from closing the app', async (t) => {
-  const f = fixture(t)
-  f.operation = 'DMM Cast request'
-  await f.handle('check')
-  assert.match((await f.handle('install')).error, /DMM Cast/)
-  assert.deepEqual(f.events, ['check'])
-})
-
-test('a live torrent test blocks installation even when it starts during preparation', async (t) => {
-  const f = fixture(t)
-  f.live = true
-  f.confirm = 1
-  await f.handle('check')
-  assert.match((await f.handle('install')).error, /live test/)
-  assert.deepEqual(f.events, ['check'])
-  f.live = false
-  f.startLive = true
-  assert.match((await f.handle('install')).error, /live test/)
-  assert.deepEqual(f.events.slice(-2), ['prepare', 'cancel'])
-  assert.equal(f.installing(), false)
-})
+for (const operation of ['DMM Cast request', 'Real-Debrid live test']) {
+  test(operation + ' blocks installation even when it starts during preparation', async (t) => {
+    const f = fixture(t)
+    f.operation = operation
+    f.confirm = 1
+    await f.handle('check')
+    assert((await f.handle('install')).error.includes(operation))
+    assert.deepEqual(f.events, ['check'])
+    f.operation = ''
+    f.startDuringPrepare = operation
+    assert((await f.handle('install')).error.includes(operation))
+    assert.deepEqual(f.events.slice(-2), ['prepare', 'cancel'])
+    assert.equal(f.installing(), false)
+  })
+}
 
 test('only the running update target can acknowledge startup and the backup remains intact', async (t) => {
   const home = temporary(t)

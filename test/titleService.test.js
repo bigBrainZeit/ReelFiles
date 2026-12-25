@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
+import { listen, localApi } from './http.js'
 import { existsSync, mkdtempDisposableSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,21 +18,8 @@ const storage = {
 }
 async function start(t, metadataRequest, configPath) {
   const app = createApp({ metadataRequest, configPath, storage })
-  app.listen(0, '127.0.0.1')
-  await once(app, 'listening')
-  const base = 'http://127.0.0.1:' + app.address().port + '/api/'
+  const api = localApi(await listen(t, app))
   const close = () => new Promise((resolve) => app.close(resolve))
-  t.after(() => app.listening && close())
-  async function api(route, body = {}, status = 200) {
-    const res = await fetch(base + route, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-reelfiles': '1' },
-      body: JSON.stringify(body),
-    })
-    const data = await res.json()
-    assert.equal(res.status, status, JSON.stringify(data))
-    return data
-  }
   return { api, close }
 }
 

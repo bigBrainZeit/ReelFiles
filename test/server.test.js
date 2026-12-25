@@ -4,12 +4,19 @@ import { readFileSync, writeFileSync, mkdtempSync, existsSync, statSync, rmSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
+import { text } from 'node:stream/consumers'
 import { createApp, startServer } from '../src/server.js'
+import { listen, localApi } from './http.js'
 import { publicIP } from '../src/http.js'
 import { torrentFiles } from '../src/debrid.js'
 
 const profileRoot = mkdtempSync(join(tmpdir(), 'reelfiles-profiles-'))
 after(() => rmSync(profileRoot, { recursive: true, force: true, maxRetries: 5 }))
+
+function profile() {
+  const dir = mkdtempSync(join(profileRoot, 'profile-'))
+  return { configPath: join(dir, 'settings.json'), dbPath: join(dir, 'inspections.sqlite') }
+}
 
 const movie = readFileSync(new URL('./fixtures/slovak.mkv', import.meta.url))
 const hash = '1234'.repeat(10)
@@ -22,21 +29,26 @@ test('desktop and browser startup wait for their own loopback listener and rejec
   assert.equal(address, '127.0.0.1')
   assert.equal(url, 'http://127.0.0.1:' + port)
   await assert.rejects(startServer({ ...options, port }), { code: 'EADDRINUSE' })
-  const response = await fetch(url + '/api/state', {
-    method: 'POST',
-    headers: { 'x-reelfiles': '1', 'content-type': 'application/json' },
-    body: '{}',
-  })
-  assert.equal((await response.json()).connected, false)
+  const api = localApi(url)
+  assert.equal((await api('state')).connected, false)
 })
 
-async function listen(t, server) {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => {
-    server.closeAllConnections()
-    return new Promise((resolve) => server.close(resolve))
-  })
-  return 'http://127.0.0.1:' + server.address().port
+async function capture(req, calls) {
+  const { url: path, headers, method } = req
+  calls.push({ path, headers, method, body: await text(req) })
+}
+
+function holdRequest() {
+  const started = Promise.withResolvers()
+  const done = Promise.withResolvers()
+  return {
+    started: started.promise,
+    wait(...args) {
+      started.resolve(args)
+      return done.promise
+    },
+    finish: done.resolve,
+  }
 }
 
 async function setup(t, settings = {}) {
@@ -45,10 +57,7 @@ async function setup(t, settings = {}) {
   const origin = await listen(
     t,
     createServer(async (req, res) => {
-      const parts = []
-      for await (const part of req) parts.push(part)
-      const body = Buffer.concat(parts).toString()
-      calls.push({ path: req.url, headers: req.headers, body, method: req.method })
+      await capture(req, calls)
       const json = (data) => res.end(JSON.stringify(data))
       const torrent = {
         id: 'RD1',
@@ -172,6 +181,13 @@ async function setup(t, settings = {}) {
               { url: 'http://127.0.0.1:9999/private' },
             ],
           })
+        case '/private/stream/movie/tt0000020.json':
+          return json({
+            streams: Array.from({ length: 1650 }, (_, i) => ({
+              filename: i + '.mkv',
+              url: origin + '/secret/movie',
+            })),
+          })
         case '/private/stream/movie/tt0000010.json': {
           const url = origin + '/secret/movie'
           const named = { url, filename: 'movie.mkv', size: movie.length }
@@ -276,16 +292,7 @@ async function setup(t, settings = {}) {
   )
   const server = createApp({ rdBase: origin, ...settings })
   const app = await listen(t, server)
-  async function call(action, data = {}, status = 200) {
-    const res = await fetch(app + '/api/' + action, {
-      method: 'POST',
-      headers: { 'x-reelfiles': '1', 'content-type': 'application/json' },
-      body: JSON.stringify(data),
-    })
-    const output = await res.json()
-    assert.equal(res.status, status, JSON.stringify(output))
-    return output
-  }
+  const call = localApi(app)
   async function stream() {
     const state = await call('source', { address: origin + '/private/manifest.json' })
     const rows = await call('search', {
@@ -295,7 +302,11 @@ async function setup(t, settings = {}) {
     })
     return { rows, state }
   }
-  return { app, origin, call, calls, stream, server }
+  async function addon(name) {
+    const { sources } = await call('source', { address: origin + '/' + name + '/manifest.json' })
+    return sources.at(-1)
+  }
+  return { app, origin, call, calls, stream, server, addon }
 }
 
 test('direct indexers search independently and only send a torrent to Real-Debrid on add', async (t) => {
@@ -367,14 +378,11 @@ test('stream discovery is read-only and manual inspection parses real Matroska s
 })
 
 test('successful inspections survive a restart and skip media requests without remembering connections', async (t) => {
-  const dir = mkdtempSync(join(profileRoot, 'profile-'))
-
-  const configPath = join(dir, 'settings.json')
+  const { configPath, dbPath } = profile()
   const first = await setup(t, { configPath })
   const { rows } = await first.stream()
   const measured = await first.call('inspect', { id: rows[0].id })
   await first.call('inspect', { id: rows[1].id }, 400)
-  const dbPath = join(dir, 'inspections.sqlite')
   assert.equal(existsSync(configPath), false)
   assert.equal(existsSync(dbPath), true)
   if (process.platform !== 'win32') assert.equal(statSync(dbPath).mode & 0o777, 0o600)
@@ -408,9 +416,9 @@ test('successful inspections survive a restart and skip media requests without r
 
 test('inspection reuse respects pack indices, byte conflicts and direct file identities', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
-  const { call, origin, calls } = await setup(t)
-  const { sources } = await call('source', { address: origin + '/private/manifest.json' })
-  const search = () => call('search', { id: sources[0].id, video: 'movie/tt0000010', query: 'test' })
+  const { call, addon, calls } = await setup(t)
+  const { id } = await addon('private')
+  const search = () => call('search', { id, video: 'movie/tt0000010', query: 'test' })
   const initial = await search()
   for (const i of [0, 3, 6, 8]) await call('inspect', { id: initial[i].id })
   const rows = await search()
@@ -429,24 +437,17 @@ test('inspection reuse respects pack indices, byte conflicts and direct file ide
 })
 
 test('an unreadable inspection store leaves searches and manual inspection usable', async (t) => {
-  const dir = mkdtempSync(join(profileRoot, 'profile-'))
-
-  writeFileSync(join(dir, 'inspections.sqlite'), 'invalid database')
-  const { stream, call } = await setup(t, { configPath: join(dir, 'settings.json') })
+  const { configPath, dbPath } = profile()
+  writeFileSync(dbPath, 'invalid database')
+  const { stream, call } = await setup(t, { configPath })
   const { rows } = await stream()
   assert.equal((await call('inspect', rows[0])).evidence, 'inspected')
   assert.equal((await call('inspections')).available, false)
 })
 
 test('DMM Cast uses the selected RD file ID and token header after explicit confirmation', async (t) => {
-  const started = Promise.withResolvers()
-  const finish = Promise.withResolvers()
-  const { call, calls, stream, server } = await setup(t, {
-    dmmRequest: async (url, options) => {
-      started.resolve({ url, options })
-      return finish.promise
-    },
-  })
+  const dmm = holdRequest()
+  const { call, calls, stream, server } = await setup(t, { dmmRequest: dmm.wait })
   const { rows } = await stream()
   await call('account', { token: 'rd-token' })
   const video = 'movie/tt1254207'
@@ -460,7 +461,7 @@ test('DMM Cast uses the selected RD file ID and token header after explicit conf
   await call('cast', { id, video: [video], confirm: true }, 400)
   await call('cast', { id, video: 'invalid', confirm: true }, 400)
   const result = call('cast', { id, video, confirm: true, hash: 'b'.repeat(40), fileId: 1 })
-  const { url, options } = await started.promise
+  const [url, options] = await dmm.started
   try {
     assert.equal(
       String(url),
@@ -474,7 +475,7 @@ test('DMM Cast uses the selected RD file ID and token header after explicit conf
     await call('account', { token: '' }, 400)
     await call('delete', { ...transfer, confirm: true }, 400)
   } finally {
-    finish.resolve(
+    dmm.finish(
       Response.json({
         status: 'success',
         redirectUrl: 'stremio:///detail/movie/tt1254207/tt1254207',
@@ -614,9 +615,7 @@ test('folder selection validates the original transfer, hash and returned file h
 })
 
 test('restrict local API and save only current connection settings', async (t) => {
-  const dir = mkdtempSync(join(profileRoot, 'profile-'))
-
-  const configPath = join(dir, 'settings.json')
+  const { configPath } = profile()
   const { app, call, stream } = await setup(t, { configPath })
   await stream()
   assert.equal(existsSync(configPath), false)
@@ -639,10 +638,8 @@ test('restrict local API and save only current connection settings', async (t) =
 })
 
 test('catalog-only add-ons browse supported lists and never handle file searches', async (t) => {
-  const { call, origin, calls } = await setup(t)
-  const {
-    sources: [source],
-  } = await call('source', { address: origin + '/catalogs/manifest.json' })
+  const { call, addon, calls } = await setup(t)
+  const source = await addon('catalogs')
   assert.equal(source.kind, 'catalog')
   assert.deepEqual(source.catalogs, [{ name: 'Popular', type: 'movie', paging: true }])
   const request = { id: source.id, index: 0 }
@@ -665,10 +662,8 @@ test('catalog-only add-ons browse supported lists and never handle file searches
 })
 
 test('mixed lists retain each title type and provider filters survive pagination', async (t) => {
-  const { call, origin, calls } = await setup(t)
-  const {
-    sources: [source],
-  } = await call('source', { address: origin + '/discover/manifest.json' })
+  const { call, addon, calls } = await setup(t)
+  const source = await addon('discover')
   const { id, catalogs } = source
   assert.equal(catalogs.length, 3)
   assert.equal(catalogs[0].type, 'mixed')
@@ -695,10 +690,8 @@ test('mixed lists retain each title type and provider filters survive pagination
 })
 
 test('TMDB titles resolve through their own catalog on selection before IMDb searches', async (t) => {
-  const { call, origin, calls } = await setup(t)
-  const {
-    sources: [{ id }],
-  } = await call('source', { address: origin + '/discover/manifest.json' })
+  const { call, addon, calls } = await setup(t)
+  const { id } = await addon('discover')
   const { items } = await call('catalog', { id, index: 2 })
   assert.equal(calls.length, 2)
   assert.equal(items[0].id, 'tmdb:1396')
@@ -717,7 +710,7 @@ test('TMDB titles resolve through their own catalog on selection before IMDb sea
 
 test('configured metadata providers resolve unlinked catalog cards only when selected', async (t) => {
   const requests = []
-  const { call, origin } = await setup(t, {
+  const { call, addon } = await setup(t, {
     metadataRequest: async (address) => {
       const { pathname } = new URL(address)
       requests.push(pathname)
@@ -730,9 +723,7 @@ test('configured metadata providers resolve unlinked catalog cards only when sel
       throw Error('Unexpected request')
     },
   })
-  const {
-    sources: [{ id }],
-  } = await call('source', { address: origin + '/discover/manifest.json' })
+  const { id } = await addon('discover')
   await call('metadata-settings', { tmdbKey: 'fixture', tvdbKey: 'fixture' })
   const { items } = await call('catalog', { id, index: 2 })
   assert.deepEqual(
@@ -747,10 +738,8 @@ test('configured metadata providers resolve unlinked catalog cards only when sel
 })
 
 test('mixed add-ons provide both catalogs and files, restricted to supported types', async (t) => {
-  const { call, origin, calls } = await setup(t)
-  const {
-    sources: [source],
-  } = await call('source', { address: origin + '/both/manifest.json' })
+  const { call, addon, calls } = await setup(t)
+  const source = await addon('both')
   assert.equal(source.kind, 'addon')
   assert.deepEqual(source.streamTypes, ['movie'])
   assert.equal(source.catalogs.length, 1)
@@ -967,9 +956,7 @@ async function liveFixture(t, options = {}) {
   const rdBase = await listen(
     t,
     createServer(async (req, res) => {
-      const parts = []
-      for await (const part of req) parts.push(part)
-      calls.push({ path: req.url, method: req.method, body: Buffer.concat(parts).toString() })
+      await capture(req, calls)
       const json = (data) => res.end(JSON.stringify(data))
       const path = req.url.split('?')[0]
       if (path === '/user') return json({ id: 'local' })
@@ -982,8 +969,7 @@ async function liveFixture(t, options = {}) {
         return json({ id: 'TEMP' })
       }
       if (path === '/torrents/info/TEMP') {
-        options.started?.resolve()
-        if (options.pause) await options.pause.promise
+        await options.onInfo?.()
         if (options.failRead) {
           res.statusCode = 503
           return res.end()
@@ -1052,18 +1038,17 @@ test('live tests require a confirmed single result and bypass stale library matc
 })
 
 test('temporary transfer uses its own ID, blocks overlapping operations and cleans up', async (t) => {
-  const started = Promise.withResolvers(),
-    pause = Promise.withResolvers()
-  const { call, calls, request } = await liveFixture(t, { started, pause })
+  const info = holdRequest()
+  const { call, calls, request } = await liveFixture(t, { onInfo: info.wait })
   const result = call('live-test', request)
-  await started.promise
+  await info.started
   try {
     await call('live-test', request, 400)
     await call('add', request, 400)
     await call('account', { token: '' }, 400)
     await call('delete', { id: 'TEMP', confirm: true }, 400)
   } finally {
-    pause.resolve()
+    info.finish()
   }
   const data = await result
   assert.equal(data.ready, true)
@@ -1115,10 +1100,8 @@ test('only completed live tests count as ready and a failed cleanup identifies t
   }
 })
 
-test('settings migrate to protected storage and failed encryption never commits a toggle', async (t) => {
-  const dir = mkdtempSync(join(profileRoot, 'profile-'))
-
-  const configPath = join(dir, 'settings.json')
+test('desktop protects browser-saved settings and failed encryption never commits a toggle', async (t) => {
+  const { configPath } = profile()
   const first = await setup(t, { configPath })
   await first.stream()
   await first.call('account', { token: 'old-key' })
@@ -1152,9 +1135,7 @@ test('settings migrate to protected storage and failed encryption never commits 
 })
 
 test('malformed settings are preserved while a temporary session stays usable', async (t) => {
-  const dir = mkdtempSync(join(profileRoot, 'profile-'))
-
-  const configPath = join(dir, 'settings.json')
+  const { configPath } = profile()
   writeFileSync(configPath, '{invalid')
   const { call, stream } = await setup(t, { configPath })
   assert((await call('state')).settingsWarning)
@@ -1188,19 +1169,16 @@ test('download tickets count original bytes, stop on cancel and accept a large Z
   const { app, call, stream } = await setup(t)
   const {
     rows: [row],
+    state,
   } = await stream()
   const ticket = await call('download', { ids: [row.id] })
   assert.deepEqual(Buffer.from(await (await fetch(app + ticket.url)).arrayBuffer()), movie)
   const progress = await call('download-status', { id: ticket.id })
   assert.equal(progress.state, 'sent')
   assert.equal(progress.sent, movie.length)
-  const ids = []
-  const { sources } = await call('state')
-  for (let i = 0; i < 150; i++) {
-    const rows = await call('search', { id: sources[0].id, video: 'movie/tt0000010', query: 'test' })
-    ids.push(...rows.map((r) => r.id))
-  }
-  assert(ids.length >= 1650)
+  const rows = await call('search', { id: state.sources[0].id, video: 'movie/tt0000020', query: 'large' })
+  const ids = rows.map((row) => row.id)
+  assert(Buffer.byteLength(JSON.stringify({ ids, zip: true })) > 64000)
   const large = await call('download', { ids, zip: true })
   const stopped = await call('download-status', { id: large.id, cancel: true })
   assert.equal(stopped.state, 'cancelled')
