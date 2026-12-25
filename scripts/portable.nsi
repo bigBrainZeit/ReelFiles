@@ -16,6 +16,10 @@ VIAddVersionKey "LegalCopyright" "ReelFiles"
 Section
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\ReelFiles"
+  IfErrors failed
+  nsExec::Exec '"$SYSDIR\icacls.exe" "$PLUGINSDIR\ReelFiles" /grant *S-1-15-2-2:(OI)(CI)(RX)'
+  Pop $0
+  StrCmp $0 "0" 0 failed
   File /r "${APP_DIR}\*"
   IfErrors failed
   System::Call 'kernel32::SetEnvironmentVariable(t "REELFILES_PORTABLE", t "$EXEPATH") i.r1'
