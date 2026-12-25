@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react'
-import { Bookmark, ChevronRight, RefreshCw, FolderOpen, ArrowLeft, ArrowRight } from 'lucide-react'
+import { ChevronRight, RefreshCw, FolderOpen, ArrowLeft, ArrowRight } from 'lucide-react'
 import { api, ErrorNote, Spin, size } from './common.jsx'
 
-export function Library({ connected, active, scroll, setup, open, revision, savedList }) {
+export function Library({ connected, active, scroll, setup, open, revision, savedButton }) {
   const [page, setPage] = useState(1),
     [rows, setRows] = useState([]),
     [error, setError] = useState(''),
@@ -65,10 +65,7 @@ export function Library({ connected, active, scroll, setup, open, revision, save
         )}
       </div>
       <div className="wrap">
-        <button onClick={savedList}>
-          <Bookmark />
-          Favorites &amp; history
-        </button>
+        {savedButton}
         {!connected && (
           <button className="primary" onClick={setup}>
             Connect Real-Debrid

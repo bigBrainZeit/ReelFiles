@@ -2,7 +2,7 @@ import '@fontsource-variable/inter'
 import './style.css'
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Check, X } from 'lucide-react'
+import { Check, X, Bookmark } from 'lucide-react'
 import { api, Modal, Spin, ErrorNote } from './common.jsx'
 import { useNavigation } from './navigation.js'
 import { Downloads } from './Downloads.jsx'
@@ -119,6 +119,11 @@ function App() {
   if (!state) return <div className="wait">{error ? <ErrorNote message={error} /> : <Spin />}</div>
   const home = page === 'Browse' && !title
   const search = <Search key={route.index} browse={chooseTitle} snapshot={route.search} />
+  const savedButton = (
+    <button onClick={() => showSaved(true)}>
+      <Bookmark /> Favorites &amp; history
+    </button>
+  )
   const notification = notice && (
     <div role="status" className="toast">
       <Check />
@@ -130,7 +135,7 @@ function App() {
   )
   return (
     <Downloads notification={notification}>
-      <Header {...{ page, go, state, nav }} search={!home && search} />
+      <Header nav={nav} connected={state.connected} search={!home && search} />
       <main>
         {state.settingsWarning && (
           <p className="notice contain" role="alert">
@@ -141,7 +146,7 @@ function App() {
           <Home
             search={search}
             go={go}
-            savedList={() => showSaved(true)}
+            savedButton={savedButton}
             connected={state.sources.some((s) => s.enabled && s.kind !== 'catalog')}
           />
         )}
@@ -150,7 +155,7 @@ function App() {
             <Hero
               {...{ title, states, setup, saved }}
               changeEpisode={() => setSeriesChoice(title)}
-              savedList={() => showSaved(true)}
+              savedButton={savedButton}
             />
             <div className="contain">
               <Files
@@ -186,7 +191,7 @@ function App() {
             }}
           />
         )}
-        {(page === 'Library' || libraryVisited) && state.connected && (
+        {(page === 'Library' || (state.connected && libraryVisited)) && (
           <div hidden={page !== 'Library'}>
             <Library
               active={page === 'Library'}
@@ -195,12 +200,9 @@ function App() {
               setup={setup}
               open={open}
               revision={revision}
-              savedList={() => showSaved(true)}
+              savedButton={savedButton}
             />
           </div>
-        )}
-        {page === 'Library' && !state.connected && (
-          <Library connected={false} setup={setup} savedList={() => showSaved(true)} />
         )}
         {page === 'Casts' && <Casts connected={state.connected} setup={setup} back={() => go('Browse')} />}
         {page === 'Sources' && (
@@ -236,7 +238,6 @@ function App() {
           act={act}
           working={working}
           measured={measured}
-
           additional={additional}
           detail={detail}
           close={() => open(null)}

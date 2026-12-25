@@ -2,7 +2,6 @@ import React from 'react'
 import {
   ArrowLeft,
   ListVideo,
-  Bookmark,
   Compass,
   LayoutGrid,
   LibraryBig,
@@ -19,7 +18,11 @@ import { Updates } from './Updates.jsx'
 import { StarButton, bookmark } from './Saved.jsx'
 import { TitleDetails } from './TitleDetails.jsx'
 
-export function Header({ page, go, search, state, nav }) {
+export function Header({ search, connected, nav }) {
+  const {
+    go,
+    route: { page },
+  } = nav
   return (
     <header className="top">
       <div className="contain nav">
@@ -66,13 +69,13 @@ export function Header({ page, go, search, state, nav }) {
         </nav>
         {search}
         <button
-          className={'rd ' + (state.connected ? 'online' : '')}
+          className={'rd ' + (connected ? 'online' : '')}
           onClick={() => go('Sources')}
-          title={state.connected ? 'Real-Debrid connected' : 'Connect Real-Debrid'}
+          title={connected ? 'Real-Debrid connected' : 'Connect Real-Debrid'}
         >
           <Cloud />
           <span>Real-Debrid</span>
-          {state.connected ? <Check /> : <Plus />}
+          {connected ? <Check /> : <Plus />}
         </button>
         {window.reelUpdates && <Updates />}
       </div>
@@ -80,7 +83,7 @@ export function Header({ page, go, search, state, nav }) {
   )
 }
 
-export function Home({ search, go, savedList, connected }) {
+export function Home({ search, go, savedButton, connected }) {
   return (
     <div className="home contain">
       <FilesIcon className="large" />
@@ -100,16 +103,13 @@ export function Home({ search, go, savedList, connected }) {
           <LayoutGrid />
           Browse catalogs
         </button>
-        <button onClick={savedList}>
-          <Bookmark />
-          Favorites &amp; history
-        </button>
+        {savedButton}
       </div>
     </div>
   )
 }
 
-export function Hero({ changeEpisode, title, setup, states, saved, savedList }) {
+export function Hero({ changeEpisode, title, setup, states, saved, savedButton }) {
   const general = title.type === 'general'
   const split = title.name.indexOf(': ')
   return (
@@ -189,10 +189,7 @@ export function Hero({ changeEpisode, title, setup, states, saved, savedList }) 
               </button>
             )}
             <StarButton saved={saved} item={bookmark(title)} />
-            <button onClick={savedList}>
-              <Bookmark />
-              Favorites &amp; history
-            </button>
+            {savedButton}
           </div>
           <div className="source-counts">
             {Object.values(states).map((s) => (

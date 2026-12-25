@@ -246,9 +246,7 @@ tbody tr:hover {
 }
 .filenamebody strong,
 .filenamebody small {
-  display: block;
   text-overflow: ellipsis;
-  white-space: nowrap;
   overflow: hidden;
 }
 .filenamebody strong {
@@ -263,6 +261,7 @@ tbody tr:hover {
   line-height: 1.4;
 }
 .filenamebody small {
+  display: block;
   margin-top: 6px;
   white-space: pre;
   color: #98a6bb;

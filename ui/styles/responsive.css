@@ -254,10 +254,6 @@
     align-self: center;
     padding: 0;
   }
-  .quality {
-    font-size: 10px;
-    min-width: 38px;
-  }
   .filenamebody small {
     font-size: 11px;
   }
@@ -286,14 +282,20 @@
     padding: 12px;
   }
 }
+@media (max-width: 600px) {
+  nav button svg {
+    display: none;
+  }
+  nav button {
+    font-size: 12px;
+    padding: 8px 4px;
+  }
+}
 @media (max-width: 480px) {
   .pagination span {
     order: -1;
     flex-basis: 100%;
     text-align: center;
-  }
-  nav button svg {
-    display: none;
   }
   .poster {
     width: 20vw;
@@ -305,9 +307,7 @@
     display: grid;
     grid-template-columns: repeat(2, 28px);
   }
-  .langs span {
-    font-size: 10px;
-  }
+  .langs span,
   .langs small {
     font-size: 10px;
   }
