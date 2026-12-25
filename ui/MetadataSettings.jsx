@@ -1,15 +1,15 @@
 import React, { useState } from 'react'
-import { Trash2, Check } from 'lucide-react'
-import { api, ErrorNote, Spin } from './common.jsx'
+import { Check } from 'lucide-react'
+import { CacheControls, useCache } from './CacheControls.jsx'
+import { lang, Spin } from './common.jsx'
 import tmdbLogo from './tmdb.svg'
 import './metadataSettings.css'
 
 const providers = { tmdb: 'TMDB', tvdb: 'TheTVDB', cinemeta: 'Cinemeta' }
-const languages = new Intl.DisplayNames('en', { type: 'language' })
 const choices =
   'ar bg ca cs da de el en es et fa fi fr he hi hr hu id it ja ko lt lv ms nl no pl pt ro ru sk sl sr sv th tr uk vi zh'
     .split(' ')
-    .sort((a, b) => languages.of(a).localeCompare(languages.of(b)))
+    .sort((a, b) => lang(a).localeCompare(lang(b)))
 
 function Secret({ name, label, connected, disabled }) {
   return (
@@ -31,9 +31,10 @@ export function MetadataSettings({ state, busy, change }) {
   const [order, reorder] = useState(m.order)
   const [remove, setRemove] = useState({})
   const [saved, showSaved] = useState(false)
-  const [stats, showStats] = useState()
-  const [error, fail] = useState('')
-  const [reading, wait] = useState(false)
+  const cache = useCache(
+    'metadata-cache',
+    'Clear saved title and episode details on this device? Open comparisons and saved file inspections will stay available.',
+  )
   function move(index, key) {
     const next = [...order]
     next[next.indexOf(key)] = next[index]
@@ -44,28 +45,11 @@ export function MetadataSettings({ state, busy, change }) {
     e.preventDefault()
     const form = e.currentTarget
     showSaved(false)
-    if (await change('metadata-settings', { ...Object.fromEntries(new FormData(form)), order, ...remove })) {
-      form.reset()
+    if (
+      await change('metadata-settings', { ...Object.fromEntries(new FormData(form)), order, ...remove }, form)
+    ) {
       setRemove({})
       showSaved(true)
-    }
-  }
-  async function load(clear = false) {
-    if (
-      clear &&
-      !confirm(
-        'Clear saved title and episode details on this device? Open comparisons and saved file inspections will stay available.',
-      )
-    )
-      return
-    wait(true)
-    fail('')
-    try {
-      showStats(await api('metadata-cache', { clear }))
-    } catch (e) {
-      fail(e.message)
-    } finally {
-      wait(false)
     }
   }
   function forget(key, label) {
@@ -81,14 +65,9 @@ export function MetadataSettings({ state, busy, change }) {
     )
   }
   return (
-    <details
-      className="card checker metadata-settings"
-      onToggle={(e) => {
-        if (e.currentTarget.open) load()
-      }}
-    >
+    <details className="card checker metadata-settings" onToggle={cache.onToggle}>
       <summary>
-        Metadata · {m.provider} · {languages.of(m.language)}
+        Metadata · {m.provider} · {lang(m.language)}
       </summary>
       <p>
         Search and title details use the first connected provider that returns a match. Cinemeta works without
@@ -114,7 +93,7 @@ export function MetadataSettings({ state, busy, change }) {
               <select key={m.language} name="language" defaultValue={m.language}>
                 {[...new Set([...choices, m.language])].map((code) => (
                   <option key={code} value={code}>
-                    {languages.of(code)}
+                    {lang(code)}
                   </option>
                 ))}
               </select>
@@ -207,24 +186,13 @@ export function MetadataSettings({ state, busy, change }) {
           Details stay on this device for 24 hours, even with Remember connections off. File inspections are
           stored separately.
         </p>
-        <ErrorNote message={error} />
-        {stats?.available === false ? (
-          <p className="notice">Local metadata storage is unavailable.</p>
-        ) : (
-          <div className="between wrap">
-            <span role="status">
-              {reading ? (
-                <Spin />
-              ) : (
-                stats && stats.count + (stats.count === 1 ? ' cached entry' : ' cached entries')
-              )}
-            </span>
-            <button disabled={reading || !stats?.count} onClick={() => load(true)}>
-              <Trash2 />
-              Clear metadata cache
-            </button>
-          </div>
-        )}
+        <CacheControls
+          cache={cache}
+          unavailable="Local metadata storage is unavailable."
+          count={(n) => n + (n === 1 ? ' cached entry' : ' cached entries')}
+        >
+          Clear metadata cache
+        </CacheControls>
       </section>
     </details>
   )

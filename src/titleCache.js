@@ -1,6 +1,4 @@
-import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { openCache } from './cacheDatabase.js'
 
 const day = 86400000
 
@@ -15,13 +13,7 @@ export function titleCache(configPath) {
     generation++
   }
   try {
-    let path = ':memory:'
-    if (configPath) {
-      mkdirSync(dirname(configPath), { recursive: true, mode: 0o700 })
-      path = join(dirname(configPath), 'titles.sqlite')
-      writeFileSync(path, '', { flag: 'a', mode: 0o600 })
-    }
-    db = new DatabaseSync(path)
+    db = openCache(configPath, 'titles.sqlite')
     db.exec(
       'CREATE TABLE IF NOT EXISTS titles (id TEXT PRIMARY KEY, native TEXT UNIQUE, saved INTEGER, data TEXT)',
     )

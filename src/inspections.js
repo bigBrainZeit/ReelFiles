@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { openCache } from './cacheDatabase.js'
 import { fileKey } from './fileInfo.js'
 
 const linkLifetime = 7 * 24 * 60 * 60 * 1000
@@ -22,15 +20,6 @@ function identity({ data, url, videoHash }) {
   }
 }
 
-function open(configPath) {
-  if (!configPath) return new DatabaseSync(':memory:')
-  const folder = dirname(configPath)
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
-  const path = join(folder, 'inspections.sqlite')
-  writeFileSync(path, '', { flag: 'a', mode: 0o600 })
-  return new DatabaseSync(path)
-}
-
 export function inspectionCache(configPath) {
   let db, lookup, insert, prune, count
   let generation = 0
@@ -41,7 +30,7 @@ export function inspectionCache(configPath) {
   }
 
   try {
-    db = open(configPath)
+    db = openCache(configPath, 'inspections.sqlite')
     db.exec('CREATE TABLE IF NOT EXISTS inspections (id TEXT PRIMARY KEY, saved INTEGER, facts TEXT)')
     lookup = db.prepare('SELECT saved, facts FROM inspections WHERE id = ?')
     insert = db.prepare('INSERT OR REPLACE INTO inspections (id, saved, facts) VALUES (?, ?, ?)')

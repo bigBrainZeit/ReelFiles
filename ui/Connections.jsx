@@ -1,64 +1,31 @@
 import React, { useState } from 'react'
-import { Trash2, ArrowRight } from 'lucide-react'
-import { api, ErrorNote, Spin, Modal } from './common.jsx'
+import { ArrowRight } from 'lucide-react'
+import { CacheControls, useCache } from './CacheControls.jsx'
+import { api, ErrorNote, Modal } from './common.jsx'
 import { MetadataSettings } from './MetadataSettings.jsx'
 import { QuickAdd } from './QuickAdd.jsx'
 import { AccountSettings } from './AccountSettings.jsx'
 import { SourceSettings } from './SourceSettings.jsx'
 
 function SavedInspections() {
-  const [stats, show] = useState()
-  const [busy, wait] = useState(false)
-  const [error, fail] = useState('')
-  async function load(clear = false) {
-    if (
-      clear &&
-      !confirm(
-        'Clear all saved inspections on this device? Current results stay visible. A new search may inspect playable files again if auto-inspect is on.',
-      )
-    )
-      return
-    wait(true)
-    fail('')
-    try {
-      show(await api('inspections', { clear }))
-    } catch (e) {
-      fail(e.message)
-    } finally {
-      wait(false)
-    }
-  }
+  const cache = useCache(
+    'inspections',
+    'Clear all saved inspections on this device? Current results stay visible. A new search may inspect playable files again if auto-inspect is on.',
+  )
   return (
-    <details
-      className="card checker"
-      onToggle={(e) => {
-        if (e.currentTarget.open) load()
-      }}
-    >
+    <details className="card checker" onToggle={cache.onToggle}>
       <summary>Saved file inspections</summary>
       <p>
         ReelFiles reuses matching MediaInfo results on this device, even when Remember connections is off.
         Choose Reinspect tracks on a file to refresh it.
       </p>
-      <ErrorNote message={error} />
-      {stats?.available === false ? (
-        <p className="notice">
-          Local storage is unavailable. Inspections still work for the current results.
-        </p>
-      ) : (
-        <div className="between wrap">
-          <span>
-            {busy ? (
-              <Spin />
-            ) : (
-              stats && stats.count + (stats.count === 1 ? ' saved inspection' : ' saved inspections')
-            )}
-          </span>
-          <button disabled={busy || !stats?.count} onClick={() => load(true)}>
-            <Trash2 /> Clear saved inspections
-          </button>
-        </div>
-      )}
+      <CacheControls
+        cache={cache}
+        unavailable="Local storage is unavailable. Inspections still work for the current results."
+        count={(n) => n + (n === 1 ? ' saved inspection' : ' saved inspections')}
+      >
+        Clear saved inspections
+      </CacheControls>
     </details>
   )
 }
@@ -68,7 +35,7 @@ export function Connections({ state, setState, back, initialGroup, openCatalog }
   const [adding, setAdding] = useState('')
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
-  async function change(route, body = {}, form) {
+  async function change(route, body, form) {
     setAdding(body.preset || '')
     setBusy(true)
     setError('')

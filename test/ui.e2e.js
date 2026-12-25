@@ -672,7 +672,7 @@ test('a language filter stays removable if inspection replaces the reported lang
 })
 
 test('Watch remains in reach through inspection and plays the same file immediately afterwards', async (t) => {
-  const { page, search } = await start(t)
+  const { page, search, click, button } = await start(t)
   await search()
   await page.setViewportSize({ width: 480, height: 520 })
   await page.locator('.filename').first().click()
@@ -711,6 +711,17 @@ test('Watch remains in reach through inspection and plays the same file immediat
   assert.deepEqual(plays, [id])
   await page.keyboard.press('Escape')
   await watch.waitFor()
+  await page.keyboard.press('Escape')
+  await click('Sources')
+  await page.getByText('Saved file inspections', { exact: true }).click()
+  await page.getByText('1 saved inspection', { exact: true }).waitFor()
+  page.once('dialog', (d) => d.dismiss())
+  await click('Clear saved inspections')
+  assert(await button('Clear saved inspections').isEnabled())
+  page.once('dialog', (d) => d.accept())
+  await click('Clear saved inspections')
+  await page.getByText('0 saved inspections', { exact: true }).waitFor()
+  assert(await button('Clear saved inspections').isDisabled())
 })
 
 test('actual MKV text is selectable and failed media cannot save an error document', async (t) => {

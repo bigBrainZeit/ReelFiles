@@ -205,7 +205,6 @@ function App() {
         {page === 'Casts' && <Casts connected={state.connected} setup={setup} back={() => go('Browse')} />}
         {page === 'Sources' && (
           <Connections
-            key={page}
             state={state}
             initialGroup={sourceGroup}
             openCatalog={(id) => push({ page: 'Catalogs', catalog: { id, index: 0 } })}
