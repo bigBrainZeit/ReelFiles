@@ -256,6 +256,7 @@ async function setup(t, settings = {}) {
           return res.end()
         case '/torrents/addTorrent':
         case '/torrents/addMagnet':
+          await settings.onAdd?.()
           return json({ id: 'RD1' })
         case '/user':
           return json({ id: 1 })
@@ -559,7 +560,8 @@ test('local add-on endpoints are gone and loopback media still supports seeking'
 })
 
 test('Prowlarr general queries, Real-Debrid add, explicit file selection and unlock', async (t) => {
-  const { call, calls, origin } = await setup(t)
+  const add = holdRequest()
+  const { call, calls, origin } = await setup(t, { onAdd: add.wait })
   const {
     sources: [{ id }],
   } = await call('source', { kind: 'prowlarr', address: origin, key: 'prowlarr-key' })
@@ -569,8 +571,17 @@ test('Prowlarr general queries, Real-Debrid add, explicit file selection and unl
   assert.equal(row.addable, true)
   assert.doesNotMatch(JSON.stringify(row), /prowlarr-key/)
   await call('account', { token: 'private-token' })
-  const transfer = await call('add', row)
-  await call('add', row)
+  const pending = call('add', row)
+  await add.started
+  try {
+    await call('add', row, 400)
+    await call('account', { token: '' }, 400)
+    await call('delete', { id: 'RD1', confirm: true }, 400)
+  } finally {
+    add.finish()
+  }
+  const transfer = await pending
+  assert.deepEqual(await call('add', row), transfer)
   const adds = calls.filter((c) => c.path.endsWith('addMagnet'))
   assert.equal(adds.length, 1)
   assert.equal(new URLSearchParams(adds[0].body).get('magnet'), 'magnet:?xt=urn:btih:' + hash)

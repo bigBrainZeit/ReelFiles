@@ -94,29 +94,20 @@ export function createTransfers({ rd, get, keep, torrentInput }) {
       const account = rd()
       if (!account.token) throw new Problem('Connect Real-Debrid first.')
       const manual = typeof body.magnet === 'string' && magnetFor(body.magnet)
+      const manualHash = manual ? infoHash(manual) : undefined
       if (
         body.magnet !== undefined &&
-        (!manual || !infoHash(manual) || body.confirm !== true || item.data.addable || item.data.transferId)
+        (!manualHash || body.confirm !== true || item.data.addable || item.data.transferId)
       )
         throw new Problem('Confirm a valid magnet link or torrent hash for a result without a torrent.')
-      const manualHash = manual ? infoHash(manual) : undefined
       if (item.transferId && item.manualHash === manualHash) return { id: item.transferId }
-      if (item.adding) throw new Problem('Already adding this file.')
-      item.adding = true
-      try {
-        const file = manual || (await torrentInput(item))
-        if (account.token !== rd().token) throw new Problem('Account changed. Try again.')
-        const { id } = await account.add(file)
-        if (account.token !== rd().token)
-          throw new Problem('Account changed. Check the original account for this transfer.')
-        matchCache = null
-        item.transferId = id
-        item.manualHash = manualHash
-        if (!manual && item.data.video) videos.set(id, item.data.video)
-        return { id }
-      } finally {
-        item.adding = false
-      }
+      const file = manual || (await torrentInput(item))
+      const { id } = await account.add(file)
+      matchCache = null
+      item.transferId = id
+      item.manualHash = manualHash
+      if (!manual && item.data.video) videos.set(id, item.data.video)
+      return { id }
     },
 
     async remove(body) {
@@ -128,24 +119,22 @@ export function createTransfers({ rd, get, keep, torrentInput }) {
     async torrent(body, video) {
       if (!torrentId.test(body.id)) throw new Problem('Invalid torrent ID.')
       const info = await rd().info(body.id)
+      const summary = transfer(info)
+      const target = videos.get(body.id) || (body.hash && summary.hash === body.hash ? video : '')
       const files = torrentFiles(info).map(({ fileId, file, bytes, selected, link }) => {
         const data = {
           ...describe({ filename: file, size: bytes }, 'Real-Debrid'),
           fileId,
           transferId: info.id,
-          hash: infoHash(info.hash),
+          hash: summary.hash,
           selected,
           playable: !!link,
           id: randomUUID(),
-          video: fileVideo(
-            videos.get(body.id) || (body.hash && infoHash(info.hash) === body.hash ? video : ''),
-            file,
-            info.files.length,
-          ),
+          video: fileVideo(target, file, info.files.length),
         }
         return keep({ data, sourceId: 'rd', transferId: info.id, link })
       })
-      return { ...transfer(info), files }
+      return { ...summary, files }
     },
 
     async select(body) {
