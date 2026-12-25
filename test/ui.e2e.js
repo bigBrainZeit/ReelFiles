@@ -490,6 +490,27 @@ test('Dune, comparison state, title history, episode changes and Home', async (t
   await page.getByRole('heading', { name: 'Find files' }).waitFor()
 })
 
+test('a provider-selected genre stays visible on return and can be changed', async (t) => {
+  const { page, click } = await start(t)
+  let requests = 0
+  await page.route('**/api/catalog', (route) => {
+    requests++
+    const genre = route.request().postDataJSON().genre || 'Drama'
+    return route.fulfill({ json: { genre, items: [{ ...dune, name: genre + ' film' }], nextSkip: null } })
+  })
+  await click('Catalogs')
+  const filter = page.getByLabel('Catalog filter')
+  await page.getByText('Drama film').click()
+  await page.locator('.filename').first().waitFor()
+  await click('Back')
+  await page.getByText('Drama film').waitFor()
+  assert.equal(await filter.inputValue(), 'Drama')
+  assert.equal(requests, 1)
+  await filter.selectOption('Comedy')
+  await page.getByText('Comedy film').waitFor()
+  assert.equal(requests, 2)
+})
+
 test('catalog retains additional pages and scrolling on return', async (t) => {
   const { page, click, calls } = await start(t)
   await click('Catalogs')

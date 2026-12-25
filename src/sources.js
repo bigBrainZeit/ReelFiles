@@ -4,7 +4,7 @@ import { cacheHint, infoHash, listedFiles } from './torrents.js'
 import { contents, withFileInfo } from './fileInfo.js'
 import { describe } from './metadata.js'
 import { bytes, endpoint, jsonRequest, Problem } from './http.js'
-import { criterionManifest, presets, starWarsManifest } from './presets.js'
+import { criterionManifest, presets, rottenTomatoesManifest, starWarsManifest } from './presets.js'
 
 const imdb = /^tt[0-9]{5,12}$/
 const nativeId = /^(tmdb|tvdb):([1-9]\d{0,11})$/
@@ -167,6 +167,17 @@ export async function catalog(source, index, skip = 0, genre = '', metadata) {
       ? await starWarsTitles(list.id)
       : (await jsonRequest(resourceURL(source, path))).metas
   if (!Array.isArray(metas)) throw new Problem('This catalog did not return a title list.')
+  if (
+    source.address === rottenTomatoesManifest &&
+    list.id === 'rtfresh_movie' &&
+    !skip &&
+    !genre &&
+    !metas.length &&
+    list.genres?.length
+  ) {
+    const first = list.genres[0]
+    return { ...(await catalog(source, index, 0, first, metadata)), genre: first }
+  }
   const items = []
   for (const m of metas) {
     const type = m?.type || list.type

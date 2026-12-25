@@ -88,3 +88,24 @@ test('Criterion ends on a short page and keeps the selected genre for full pages
   assert.equal(nextSkip, 100)
   assert.equal((await catalog(source, 0, nextSkip, 'Drama')).nextSkip, null)
 })
+
+test('Rotten Tomatoes falls back visibly only for an empty unfiltered movie list', async (t) => {
+  const host = service(t, 'https://7a82163c306e-rottentomatoes.baby-beamup.club', '/manifest.json', [
+    { type: 'movie', id: 'rtfresh_movie', extra: [{ name: 'genre', options: ['Action', 'Comedy'] }] },
+    { type: 'series', id: 'rtfresh_series', extra: [{ name: 'genre', options: ['Action'] }] },
+  ])
+  const path = '/catalog/movie/rtfresh_movie'
+  const movie = { id: 'tt1234567' }
+  host.intercept({ path: path + '.json' }).reply(200, { metas: [] })
+  host.intercept({ path: path + '/genre=Action.json' }).reply(200, { metas: [movie] })
+  host.intercept({ path: path + '/genre=Comedy.json' }).reply(200, { metas: [] })
+  host.intercept({ path: path + '.json' }).reply(200, { metas: [movie] })
+  host.intercept({ path: '/catalog/series/rtfresh_series.json' }).reply(200, { metas: [] })
+  const source = await connectSource({ preset: 'Rotten Tomatoes' })
+  const result = await catalog(source, 0)
+  assert.equal(result.genre, 'Action')
+  assert.equal(result.items[0].id, movie.id)
+  assert.equal((await catalog(source, 0, 0, 'Comedy')).items.length, 0)
+  assert.equal((await catalog(source, 0)).genre, undefined)
+  assert.equal((await catalog(source, 1)).items.length, 0)
+})

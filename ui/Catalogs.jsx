@@ -121,7 +121,7 @@ function TitleGrid({ id, index, genre, choose, mixed, page, setSelection }) {
       active = false
     }
   }, [resolving, id])
-  const append = useEffectEvent(({ items, nextSkip }) => {
+  const append = useEffectEvent(({ items, nextSkip, genre: appliedGenre = genre }) => {
     const key = (item) => item.type + '/' + item.id
     const seen = new Set(titles.map(key))
     const fresh = items.filter((item) => {
@@ -130,7 +130,13 @@ function TitleGrid({ id, index, genre, choose, mixed, page, setSelection }) {
       seen.add(value)
       return true
     })
-    setSelection({ id, index, genre, titles: [...titles, ...fresh], next: fresh.length ? nextSkip : null })
+    setSelection({
+      id,
+      index,
+      genre: appliedGenre,
+      titles: [...titles, ...fresh],
+      next: fresh.length ? nextSkip : null,
+    })
   })
   useEffect(() => {
     if (skip === null) return

@@ -1,6 +1,7 @@
 export const starWarsManifest =
   'https://raw.githubusercontent.com/tapframe/addon-star-wars/e0adead883c76f57211d17b283c5b02cdf8c4747/src/manifest.json'
 export const criterionManifest = 'https://kendall-lang.github.io/criterion-stremio/manifest.json'
+export const rottenTomatoesManifest = 'https://7a82163c306e-rottentomatoes.baby-beamup.club/manifest.json'
 
 export const presets = [
   {
@@ -139,7 +140,7 @@ export const presets = [
     name: 'Rotten Tomatoes',
     group: 'Catalogs',
     description: 'Certified Fresh movies and fresh TV shows',
-    address: 'https://7a82163c306e-rottentomatoes.baby-beamup.club/manifest.json',
+    address: rottenTomatoesManifest,
   },
   {
     name: 'Cinema Time Machine',
