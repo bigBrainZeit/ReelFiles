@@ -22,7 +22,7 @@ test(
         '--disable-background-networking',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
       ],
-      env: { ...process.env, HOME: home, USERPROFILE: home, PORT: '0', CAST_ORIGIN: '' },
+      env: { ...process.env, HOME: home, USERPROFILE: home, PORT: '0' },
       timeout: 60000,
     })
     try {
@@ -37,6 +37,13 @@ test(
       assert.equal(await page.getByLabel('GitHub token').count(), 0)
       assert.equal(await page.getByLabel('Check for updates on startup').isChecked(), true)
       await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Casts', exact: true }).click()
+      await page.getByRole('heading', { name: 'DMM Cast' }).waitFor()
+      assert.equal(
+        await page.getByRole('link', { name: 'Set up DMM Cast' }).getAttribute('href'),
+        'https://debridmediamanager.com/stremio',
+      )
+      await page.getByRole('button', { name: 'Browse', exact: true }).click()
       await page.route('**/api/title', (r) =>
         r.fulfill({
           json: {
@@ -101,7 +108,6 @@ test(
       env: {
         ...process.env,
         PORT: '0',
-        CAST_ORIGIN: '',
         USERPROFILE: home,
         TEMP: home,
         TMP: home,

@@ -8,7 +8,6 @@ function valid(data) {
   return (
     typeof data?.token === 'string' &&
     (data.metadata === undefined || validMetadata(data.metadata)) &&
-    /^[a-f0-9]{48}$/.test(data.castKey) &&
     Array.isArray(data.sources) &&
     data.sources.every(
       (s) =>
@@ -33,7 +32,7 @@ function valid(data) {
 
 export async function settings(path, storage) {
   const result = {
-    config: { sources: [], token: '', castKey: randomBytes(24).toString('hex') },
+    config: { sources: [], token: '' },
     remember: false,
     warning: '',
     locked: false,
@@ -53,11 +52,12 @@ export async function settings(path, storage) {
     if (encrypted)
       data = JSON.parse((await storage.decryptStringAsync(Buffer.from(encrypted, 'base64'))).result)
     if (!valid(data)) throw Error()
-    result.config = data
+    const { token, sources, checker, metadata } = data
+    result.config = { token, sources, checker, metadata }
     result.remember = true
     if (storage && !encrypted) {
       try {
-        await save(data, true)
+        await save(result.config, true)
       } catch {
         result.warning =
           'Existing settings are still unencrypted. Check OS storage, or turn off Remember connections to remove them.'

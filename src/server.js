@@ -1,7 +1,7 @@
 import { createHttpServer } from './httpServer.js'
 import { createTransfers } from './transfers.js'
 import { once } from 'node:events'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { settings } from './settings.js'
 import { createTitleService } from './titleService.js'
 import { homedir } from 'node:os'
@@ -14,22 +14,10 @@ import { checkCache, connectChecker, infoHash, publicPreview, readTorrent } from
 import { downloads } from './downloads.js'
 import { inspectionCache } from './inspections.js'
 import { inspect } from './media.js'
-import { endpoint, Problem, reason } from './http.js'
+import { Problem, reason } from './http.js'
+import { castFile } from './dmmCast.js'
 
-const key = () => randomBytes(24).toString('hex')
-export function createApp({
-  configPath,
-  castOrigin = '',
-  rdBase,
-  launchPlayer,
-  storage,
-  metadataRequest,
-} = {}) {
-  if (
-    castOrigin &&
-    (endpoint(castOrigin).protocol !== 'https:' || endpoint(castOrigin).origin !== castOrigin)
-  )
-    throw new Problem('CAST_ORIGIN must be an HTTPS origin without a trailing slash.')
+export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storage, metadataRequest } = {}) {
   let preferences, config, sources
   const metadata = createTitleService(configPath, metadataRequest)
   const ready = settings(configPath, storage).then((data) => {
@@ -52,8 +40,7 @@ export function createApp({
     }
   }
   const inspections = inspectionCache(configPath)
-  const entries = new Map(),
-    casts = new Map()
+  const entries = new Map()
   const health = new Map()
   const download = downloads(get, resolve)
   let recentGrab
@@ -65,8 +52,6 @@ export function createApp({
         else delete item.transferId
       }
     }
-    for (const [video, item] of casts)
-      if (item.sourceId === 'rd' && (!id || item.transferId === id)) casts.delete(video)
   }
   const rd = () => new Debrid(config.token, rdBase)
   const transfers = createTransfers({ rd, get, keep, torrentInput })
@@ -83,7 +68,6 @@ export function createApp({
   }
   function forget(sourceId) {
     for (const [id, item] of entries) if (item.sourceId === sourceId) entries.delete(id)
-    for (const [id, item] of casts) if (item.sourceId === sourceId) casts.delete(id)
     if (recentGrab?.item.sourceId === sourceId) recentGrab = null
   }
   async function resolve(item) {
@@ -123,8 +107,6 @@ export function createApp({
       settingsWarning: preferences.warning,
       settingsLocked: preferences.locked,
       protectedSettings: !!storage,
-      manifest: server.castBase() + '/manifest.json',
-      casts: Array.from(casts, ([video, item]) => ({ video, file: item.data.file })),
     }
   }
 
@@ -146,6 +128,7 @@ export function createApp({
       'additional',
       'select',
       'delete',
+      'cast',
       'live-test',
       'save-link',
     ].includes(route)
@@ -166,7 +149,8 @@ export function createApp({
       .trim()
       .slice(0, 300)
     const video = body.video || ''
-    if (video && !videoKey.test(video)) throw new Problem('Use a valid movie or episode ID.')
+    if (video && (typeof video !== 'string' || !videoKey.test(video)))
+      throw new Problem('Use a valid movie or episode ID.')
     switch (route) {
       case 'state':
         return state()
@@ -335,19 +319,8 @@ export function createApp({
           .digest('hex')
         return { url: '/media/' + item.data.id, positionKey }
       }
-      case 'cast': {
-        if (!video) throw new Problem('Link this file to an IMDb title or episode.')
-        const item = await resolve(get(body.id))
-        casts.set(video, { ...item, castId: key() })
-        return state()
-      }
-      case 'uncast':
-        casts.delete(video)
-        return state()
-      case 'rotate':
-        await change({ castKey: key() })
-        casts.clear()
-        return state()
+      case 'cast':
+        return castFile(rd(), get(body.id), body, dmmRequest)
       default:
         throw new Problem('Unknown action.', 404)
     }
@@ -357,26 +330,22 @@ export function createApp({
     ready,
     api,
     get,
-    resolve,
-    casts,
-    castOrigin,
-    castKey: () => config.castKey,
     download,
   })
   server.once('close', inspections.close)
   server.once('close', metadata.close)
-  server.testingTorrent = () => operation === 'live-test'
+  server.pendingOperation = () =>
+    operation === 'live-test' ? 'Real-Debrid live test' : operation === 'cast' ? 'DMM Cast request' : ''
   return server
 }
 
 export async function startServer({
   port = Number(process.env.PORT || 4377),
   configPath = join(homedir(), '.reelfiles', 'settings.json'),
-  castOrigin = process.env.CAST_ORIGIN,
   launchPlayer,
   storage,
 } = {}) {
-  const server = createApp({ configPath, castOrigin, launchPlayer, storage })
+  const server = createApp({ configPath, launchPlayer, storage })
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
   return { server, url: 'http://127.0.0.1:' + server.address().port }

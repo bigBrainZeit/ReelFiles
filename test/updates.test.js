@@ -176,7 +176,7 @@ function fixture(t) {
     },
     platform: mac,
     executable: join(dir, 'ReelFiles.app', 'Contents', 'MacOS', 'ReelFiles'),
-    server: { testingTorrent: () => mock.live },
+    server: { pendingOperation: () => mock.operation || (mock.live && 'Real-Debrid live test') },
     dialog: {
       showMessageBox: async (_window, options) => {
         assert.equal(options.defaultId, 0)
@@ -236,6 +236,14 @@ test('confirmation and a matching second check precede any installation', async 
   await installing
   assert.deepEqual(f.events.slice(-4), ['confirm', 'check', 'prepare', 'quit'])
   assert.equal(f.installing(), false)
+})
+
+test('a pending DMM cast prevents an update from closing the app', async (t) => {
+  const f = fixture(t)
+  f.operation = 'DMM Cast request'
+  await f.handle('check')
+  assert.match((await f.handle('install')).error, /DMM Cast/)
+  assert.deepEqual(f.events, ['check'])
 })
 
 test('a live torrent test blocks installation even when it starts during preparation', async (t) => {

@@ -60,7 +60,7 @@ export function SourceSettings({ state, busy, change, openCatalog }) {
               aria-label={'Remove ' + s.label}
               disabled={busy}
               onClick={() => {
-                if (confirm('Remove ' + s.label + ' and its active casts?')) change('remove', { id: s.id })
+                if (confirm('Remove ' + s.label + '?')) change('remove', { id: s.id })
               }}
             >
               <Trash2 />

@@ -3,7 +3,6 @@ import { Trash2, ArrowRight } from 'lucide-react'
 import { api, ErrorNote, Spin, Modal } from './common.jsx'
 import { MetadataSettings } from './MetadataSettings.jsx'
 import { QuickAdd } from './QuickAdd.jsx'
-import { Casts } from './Casts.jsx'
 import { AccountSettings } from './AccountSettings.jsx'
 import { SourceSettings } from './SourceSettings.jsx'
 
@@ -64,7 +63,7 @@ function SavedInspections() {
   )
 }
 
-export function Connections({ state, setState, back, casts = false, initialGroup, openCatalog }) {
+export function Connections({ state, setState, back, initialGroup, openCatalog }) {
   const [attempts, setAttempts] = useState({})
   const [adding, setAdding] = useState('')
   const [busy, setBusy] = useState(false),
@@ -109,7 +108,6 @@ export function Connections({ state, setState, back, casts = false, initialGroup
       </p>
     </div>
   )
-  if (casts) return <Casts {...{ state, busy, change, back, saving, error }} />
   return (
     <div className="page">
       <div className="between">

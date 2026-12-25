@@ -14,6 +14,7 @@ const externalSites = new Set([
   'https://creativecommons.org',
   'https://www.youtube.com',
   'https://real-debrid.com',
+  'https://debridmediamanager.com',
   'https://torrentio.strem.fun',
 ])
 
@@ -83,13 +84,13 @@ async function openReelFiles() {
     platform: process.platform + '-' + process.arch,
   })
   const preventClose = (event) => {
-    if (updater.installing() || server.testingTorrent()) {
+    if (updater.installing() || server.pendingOperation()) {
       event.preventDefault()
       dialog.showMessageBox({
         type: 'info',
         message: updater.installing()
           ? 'Wait for the update to finish.'
-          : 'Wait for the Real-Debrid live test to finish before quitting ReelFiles.',
+          : 'Wait for the ' + server.pendingOperation() + ' to finish before quitting ReelFiles.',
       })
     }
   }
@@ -136,7 +137,7 @@ async function openReelFiles() {
     }
     window.on('close', hide)
     app.on('before-quit', () => {
-      if (!updater.installing() && !server.testingTorrent()) window.off('close', hide)
+      if (!updater.installing() && !server.pendingOperation()) window.off('close', hide)
     })
   }
   const show = () => {

@@ -15,7 +15,7 @@ import { Catalogs } from './Catalogs.jsx'
 import { Files } from './Files.jsx'
 import { Connections } from './Connections.jsx'
 import { Details } from './Details.jsx'
-import { CastForm } from './Casts.jsx'
+import { Casts, CastForm } from './Casts.jsx'
 import { Library } from './Library.jsx'
 import { Torrent } from './Torrent.jsx'
 import { Header, Home, Hero } from './Browse.jsx'
@@ -47,7 +47,7 @@ function App() {
     player(null)
     return true
   }
-  const nav = useNavigation(leave, () => status.testing, dismissPlayback)
+  const nav = useNavigation(leave, () => status.testing || !!cast, dismissPlayback)
 
   const { route, push, redraw, go, libraryVisited, sourceGroup } = nav
   const { page, view } = route
@@ -202,13 +202,13 @@ function App() {
         {page === 'Library' && !state.connected && (
           <Library connected={false} setup={setup} savedList={() => showSaved(true)} />
         )}
-        {(page === 'Sources' || page === 'Casts') && (
+        {page === 'Casts' && <Casts connected={state.connected} setup={setup} back={() => go('Browse')} />}
+        {page === 'Sources' && (
           <Connections
             key={page}
             state={state}
             initialGroup={sourceGroup}
             openCatalog={(id) => push({ page: 'Catalogs', catalog: { id, index: 0 } })}
-            casts={page === 'Casts'}
             setState={(data) => {
               if (!data.connected) setMeasured({})
               setState(data)
@@ -256,9 +256,9 @@ function App() {
           preview={{
             status,
             replace,
-            open: (id) => {
+            open: (id, request) => {
               detail(null)
-              open(id, selected)
+              open(id, selected, request)
             },
           }}
           close={() => (chosen ? detail(null) : history.back())}
@@ -275,16 +275,7 @@ function App() {
           close={() => player(null)}
         />
       )}
-      {cast && (
-        <CastForm
-          row={cast}
-          close={() => send(null)}
-          submit={(video) => {
-            send(null)
-            act('cast', cast, video)
-          }}
-        />
-      )}
+      {cast && <CastForm row={cast} close={() => send(null)} />}
       {error && (
         <Modal title="Couldn’t complete the action" close={() => fail('')}>
           <ErrorNote message={error} />

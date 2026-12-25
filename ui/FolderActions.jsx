@@ -4,7 +4,29 @@ import { useDownload } from './Downloads.jsx'
 import { isVideo } from '../src/fileInfo.js'
 import { resolveFolderFiles } from './packs.js'
 
-export function FileActions({ files, run }) {
+export function castAction({ row, files, listing, status, act, open }) {
+  if (!row.hash || files.length !== 1 || !isVideo(files[0].file)) return
+  if (row.transferId && row.fileId != null && row.playable) return () => act('cast', row)
+  if (!status?.connected || status.checking) return
+  const request = { action: 'cast', files, listing, hash: row.hash }
+  if (row.match?.status === 'downloaded') return () => open(row.match.id, { ...request, submitted: true })
+  if (row.addable && !row.match)
+    return () => {
+      if (confirmSelection(files, 'cast')) act('add', row, { request })
+    }
+}
+
+export function CastButton({ onClick }) {
+  return (
+    onClick && (
+      <button onClick={onClick}>
+        <Cast /> Cast
+      </button>
+    )
+  )
+}
+
+export function FileActions({ files, run, canCast }) {
   return (
     <>
       {files.length === 1 && isVideo(files[0].file) && (
@@ -13,10 +35,7 @@ export function FileActions({ files, run }) {
             <Play />
             Watch
           </button>
-          <button onClick={() => run('cast')}>
-            <Cast />
-            Cast
-          </button>
+          {canCast && <CastButton onClick={() => run('cast')} />}
         </>
       )}
       <button onClick={() => run('download')}>
@@ -64,6 +83,7 @@ export function FolderActions({ row, files, listing, status, act, setup, open })
     listing,
   )
   const canAdd = row.addable && row.hash && !row.match && status.connected
+  const cast = castAction({ row, files, listing, status, act, open })
   function run(action) {
     if (action !== 'add' && ready) {
       if (action === 'download') return download(ready, ready.length > 1)
@@ -71,7 +91,7 @@ export function FolderActions({ row, files, listing, status, act, setup, open })
       return act(action, file.id === row.id ? row : { ...file, video: '' })
     }
     if (confirmSelection(files, action))
-      act('add', row, undefined, { request: { action, files, listing, hash: row.hash } })
+      act('add', row, { request: { action, files, listing, hash: row.hash } })
   }
   return (
     <>
@@ -92,6 +112,7 @@ export function FolderActions({ row, files, listing, status, act, setup, open })
       {!ready && (!row.addable || !row.hash) && (
         <p>A torrent hash or matching playable link is needed. Clear the selection to see other options.</p>
       )}
+      <CastButton onClick={cast} />
       {(ready || (canAdd && !status.checking)) && <FileActions files={files} run={run} />}
     </>
   )

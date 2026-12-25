@@ -35,7 +35,7 @@ async function input(req, limit = 64000) {
   }
 }
 
-export function createHttpServer({ ready, api, get, resolve, casts, castOrigin, castKey, download }) {
+export function createHttpServer({ ready, api, get, download }) {
   const streams = new Map()
   const server = createServer(async (req, res) => {
     const json = (data) => {
@@ -55,53 +55,6 @@ export function createHttpServer({ ready, api, get, resolve, casts, castOrigin, 
       const local = ['127.0.0.1:' + port, 'localhost:' + port]
       const requestUrl = new URL(req.url, 'http://127.0.0.1')
       const path = decodeURIComponent(requestUrl.pathname)
-      const prefix = '/cast/' + castKey() + '/'
-      if (path.startsWith(prefix)) {
-        if (
-          !local.includes(req.headers.host) &&
-          (!castOrigin || req.headers.host !== new URL(castOrigin).host)
-        )
-          throw new Problem('Invalid host.', 403)
-        res.setHeader('Access-Control-Allow-Origin', '*')
-        res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type')
-        res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS')
-        if (req.method === 'OPTIONS') {
-          res.writeHead(204)
-          return res.end()
-        }
-        if (!['GET', 'HEAD'].includes(req.method)) throw new Problem('Invalid method.', 405)
-        const route = path.slice(prefix.length)
-        if (route === 'manifest.json')
-          return json({
-            id: 'local.reelfiles.cast',
-            name: 'ReelFiles Cast',
-            version: '1.0.0',
-            description: 'Files you chose in ReelFiles',
-            resources: ['stream'],
-            types: ['movie', 'series'],
-            idPrefixes: ['tt'],
-            catalogs: [],
-          })
-        if (route.startsWith('stream/') && route.endsWith('.json')) {
-          const item = casts.get(route.slice(7, -5))
-          return json({
-            streams: item
-              ? [
-                  {
-                    name: 'ReelFiles Cast',
-                    title: item.data.file,
-                    url: server.castBase() + '/file/' + item.castId,
-                    behaviorHints: { filename: item.data.file, notWebReady: true },
-                  },
-                ]
-              : [],
-            cacheMaxAge: 0,
-          })
-        }
-        const item = [...casts.values()].find((c) => route === 'file/' + c.castId)
-        if (!item) throw new Problem('Cast unavailable.', 404)
-        return await serveMedia(req, res, await resolve(item), false)
-      }
       const publicPage = req.method === 'GET' && path === '/'
       const crossSite =
         (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) ||
@@ -143,6 +96,5 @@ export function createHttpServer({ ready, api, get, resolve, casts, castOrigin, 
     }
   })
 
-  server.castBase = () => (castOrigin || 'http://127.0.0.1:' + server.address().port) + '/cast/' + castKey()
   return server
 }

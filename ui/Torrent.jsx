@@ -51,7 +51,7 @@ export function Torrent({ id, target, request, act, working, close, detail, chan
       !confirm(
         'Remove “' +
           torrent.name +
-          '” from Real-Debrid? This deletes the entire transfer, including all selected files, and revokes its ReelFiles casts. This cannot be undone.',
+          '” from Real-Debrid? This deletes the entire transfer, including all selected files. DMM casts are managed separately. This cannot be undone.',
       )
     )
       return
@@ -105,8 +105,9 @@ export function Torrent({ id, target, request, act, working, close, detail, chan
             setError(
               'Could not uniquely match the selected files in the ready transfer. Review the files below.',
             )
-          } else if (job.action !== 'add' && files.every((f) => f.playable)) {
-            run(job.action, files)
+          } else if (job.action !== 'add') {
+            if (files.every((f) => f.playable)) run(job.action, files)
+            else setError('Real-Debrid did not provide links for these files. Refresh the transfer.')
           }
         } else if (
           ![
@@ -218,7 +219,11 @@ export function Torrent({ id, target, request, act, working, close, detail, chan
           />
           {selection.selected.length === 1 && (
             <fieldset className="line wrap file-actions" disabled={busy || !!working}>
-              <FileActions files={selection.selected} run={(action) => run(action, selection.selected)} />
+              <FileActions
+                canCast={!!torrent.hash}
+                files={selection.selected}
+                run={(action) => run(action, selection.selected)}
+              />
             </fieldset>
           )}
           {selecting && (
@@ -253,7 +258,9 @@ export function Torrent({ id, target, request, act, working, close, detail, chan
                   <Check />
                   Start transfer ({checked.length})
                 </button>
-                {!!chosen.length && torrent.hash && !busy && <FileActions files={chosen} run={start} />}
+                {!!chosen.length && torrent.hash && !busy && (
+                  <FileActions canCast files={chosen} run={start} />
+                )}
               </div>
             </>
           )}

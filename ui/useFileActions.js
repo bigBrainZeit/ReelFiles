@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from './common.jsx'
 
 export function useFileActions({ nav, status, setState, fail, notify }) {
-  const { route, latest, redraw, go } = nav
+  const { route, latest, redraw } = nav
   const { view } = route
   const [chosen, detail] = useState(null),
     [watch, player] = useState(),
@@ -34,10 +34,10 @@ export function useFileActions({ nav, status, setState, fail, notify }) {
     changed()
     open(id, target)
   }
-  async function act(action, row, video, { magnet, request } = {}) {
+  async function act(action, row, { magnet, request } = {}) {
     if (working != null)
       return fail('Another file action is still running. Wait for it to finish and try again.')
-    if (action === 'cast' && video === undefined) {
+    if (action === 'cast') {
       send(row)
       return
     }
@@ -59,7 +59,6 @@ export function useFileActions({ nav, status, setState, fail, notify }) {
       const endpoint = external ? 'player' : action === 'watch' ? 'play' : action
       const data = await api(endpoint, {
         id: row.id,
-        video,
         ...(external && { player: action }),
         ...(magnet && { magnet, confirm: true }),
       })
@@ -68,7 +67,6 @@ export function useFileActions({ nav, status, setState, fail, notify }) {
           revise((n) => n + 1)
           notify('Transfer added · Open Library to select files')
         }
-        if (action === 'cast') setState(data)
         return
       }
       if (external) {
@@ -86,10 +84,6 @@ export function useFileActions({ nav, status, setState, fail, notify }) {
         detail(null)
         open(data.id, magnet ? undefined : row, request)
         changed()
-      }
-      if (action === 'cast') {
-        setState(data)
-        go('Casts')
       }
     } catch (e) {
       fail(e.message)

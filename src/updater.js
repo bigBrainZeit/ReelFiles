@@ -35,14 +35,15 @@ export function createUpdater({
 
   async function install() {
     if (!pending) throw new Problem('Check for updates first.')
-    if (server.testingTorrent()) throw new Problem('Wait for the Real-Debrid live test to finish.')
+    if (server.pendingOperation())
+      throw new Problem('Wait for the ' + server.pendingOperation() + ' to finish.')
     const update = pending
     const target = installTarget(platform, executable, portable)
     const { response } = await dialog.showMessageBox(window, {
       type: 'question',
       message: 'Install ReelFiles ' + update.version + ' and restart?',
       detail:
-        'This replaces the current app. Finish downloads and playback first. Active casts and unsaved connections end when the app restarts.',
+        'This replaces the current app. Finish downloads and playback first. Unsaved connections end when the app restarts.',
       buttons: ['Cancel', 'Install and restart'],
       defaultId: 0,
       cancelId: 0,
@@ -61,9 +62,10 @@ export function createUpdater({
         throw new Problem('The latest release changed. Check for updates again.')
       }
       const cancel = await prepare(update, platform, target)
-      if (server.testingTorrent()) {
+      const operation = server.pendingOperation()
+      if (operation) {
         await cancel()
-        throw new Problem('A Real-Debrid live test started. Finish it before updating.')
+        throw new Problem('A ' + operation + ' started. Finish it before updating.')
       }
       installing = false
       app.quit()

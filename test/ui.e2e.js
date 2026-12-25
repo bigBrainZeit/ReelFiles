@@ -64,7 +64,7 @@ async function listen(t, server) {
   return 'http://127.0.0.1:' + server.address().port
 }
 
-async function start(t, { files, provider, streams, transferFiles } = {}) {
+async function start(t, { files, provider, streams, transferFiles, existing } = {}) {
   const calls = []
   const selections = []
   const transfer = transferFiles || [
@@ -205,7 +205,14 @@ async function start(t, { files, provider, streams, transferFiles } = {}) {
           )
         if (!failLibrary)
           return send([
-            { id: 'last', filename: 'A hidden result', status: 'downloaded', progress: 100, bytes: 200 },
+            {
+              id: 'last',
+              hash: existing ? hash : undefined,
+              filename: 'A hidden result',
+              status: 'downloaded',
+              progress: 100,
+              bytes: 200,
+            },
           ])
         res.writeHead(503)
         return res.end()
@@ -214,7 +221,15 @@ async function start(t, { files, provider, streams, transferFiles } = {}) {
       res.end()
     }),
   )
-  const app = await listen(t, createApp({ rdBase: origin, metadataRequest: provider || fixture }))
+  async function dmmRequest(url) {
+    calls.push(url.pathname + url.search)
+    const target =
+      url.searchParams.get('mediaType') === 'tv'
+        ? 'series/tt0903747/tt0903747:1:2'
+        : 'movie/tt15239678/tt15239678'
+    return Response.json({ status: 'success', redirectUrl: 'stremio:///detail/' + target })
+  }
+  const app = await listen(t, createApp({ rdBase: origin, metadataRequest: provider || fixture, dmmRequest }))
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1380, height: 850 } })
@@ -402,6 +417,14 @@ test('Library, history and source controls stay aligned and wrap when space runs
 test('search suggestions and file controls fit desktop and compact views', async (t) => {
   const { page, field, click, search, button } = await start(t)
   await click('Casts')
+  assert.equal(
+    await page.getByRole('link', { name: 'Set up DMM Cast' }).getAttribute('href'),
+    'https://debridmediamanager.com/stremio',
+  )
+  assert.equal(
+    await page.getByRole('link', { name: 'Manage casts' }).getAttribute('href'),
+    'https://debridmediamanager.com/stremio/manage',
+  )
   await page.setViewportSize({ width: 1121, height: 800 })
   await field.fill('Dune')
   await field.press('Enter')
@@ -919,6 +942,7 @@ test('Select all downloads the whole listed folder including hidden videos and s
   assert.equal(await action('Select all').count(), 1)
   await action('Select all').click()
   await folder.getByText('3 selected · 2 hidden').waitFor()
+  assert.equal(await action('Cast').count(), 0)
   assert(await action('Select all').isDisabled())
   assert(await folder.evaluate((el) => el.scrollWidth <= el.clientWidth))
   await action('Clear selection').click()
@@ -997,19 +1021,27 @@ test('folder Watch uses the matching direct stream only for its own file and wai
 })
 
 test('folder Cast confirms the correct film after selection and never assumes the original movie ID', async (t) => {
-  const { page, choose, action, calls, selections, click } = await openPack(t)
+  const { page, choose, action, calls, selections, click } = await openPack(t, { both: true })
   await choose('Two.mkv')
   page.once('dialog', (d) => d.accept())
   await action('Cast').click()
   const dest = page.getByLabel('Stremio video ID')
   await dest.waitFor()
   assert.equal(await dest.inputValue(), '')
+  await page.getByText(/sends your Real-Debrid token/).waitFor()
   await dest.fill('movie/tt15239678')
+  assert(!calls.some((p) => p.startsWith('/api/stremio/')))
   assert(!calls.includes('/unrestrict/link'))
-  await click('Cast file')
+  await click('Cast via DMM')
   await page.getByText('movie/tt15239678', { exact: true }).waitFor()
   assert.deepEqual(selections, [[21]])
-  assert(calls.includes('unlock 21'))
+  assert(!calls.includes('/unrestrict/link'))
+  assert.deepEqual(
+    calls.filter((p) => p.startsWith('/api/stremio/')),
+    ['/api/stremio/cast/tt15239678?hash=' + hash + '&fileId=21&mediaType=movie'],
+  )
+  await click('Done')
+  await page.getByLabel('Stremio video ID').waitFor({ state: 'detached' })
 })
 
 test('folder Download and ZIP save the chosen direct media without adding a transfer', async (t) => {
@@ -1126,6 +1158,8 @@ test('Complete isolates series runs and direct links offer confirmed host and ma
   await click('Complete')
   assert.equal(await page.locator('tbody tr').count(), 1)
   await click('Add to Real-Debrid')
+  await page.getByRole('heading', { name: 'File details' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Cast', exact: true }).count(), 0)
   await page.getByRole('dialog').getByRole('button', { name: 'Add to Real-Debrid' }).click()
   await page.getByLabel('Magnet link or info hash').waitFor()
   page.once('dialog', (d) => d.dismiss())
@@ -1141,6 +1175,43 @@ test('Complete isolates series runs and direct links offer confirmed host and ma
   await click('Add torrent')
   await page.getByRole('button', { name: 'Select all files' }).waitFor()
   assert.equal(calls.filter((path) => path === '/torrents/addMagnet').length, 1)
+})
+
+test('Cast reuses a matching library file, waits for confirmation and keeps DMM errors in the picker', async (t) => {
+  const { page, click, search, calls, button } = await start(t, {
+    existing: true,
+    streams: [{ filename: 'First.S01E01.mkv', infoHash: hash, fileIdx: 9, url: 'https://host.example/play' }],
+  })
+  await click('Sources')
+  await page.getByLabel('Real-Debrid API token').fill('mock')
+  await click('Connect')
+  await page.getByText('Connected', { exact: true }).waitFor()
+  await click('Browse')
+  await search()
+  await page.locator('.filename').first().click()
+  await click('Cast')
+  const input = page.getByLabel('Stremio video ID')
+  await input.waitFor()
+  await page.keyboard.press('Escape')
+  await input.waitFor({ state: 'detached' })
+  assert(!calls.some((p) => p.startsWith('/api/stremio/')))
+  await page.locator('.pack-entry button').filter({ hasText: 'First.S01E01' }).click()
+  await click('Cast')
+  await input.fill('series/tt0903747:1:1')
+  await page.setViewportSize({ width: 320, height: 680 })
+  const modal = page.getByRole('dialog').filter({ has: input })
+  assert(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await input.press('Enter')
+  assert(!calls.some((p) => p.startsWith('/api/stremio/')))
+  await click('Cast via DMM')
+  await modal.getByText(/did not confirm the requested destination/).waitFor()
+  assert.equal(await input.inputValue(), 'series/tt0903747:1:1')
+  assert.equal(await button('Done').count(), 0)
+  assert.deepEqual(
+    calls.filter((p) => p.startsWith('/api/stremio/')),
+    ['/api/stremio/cast/tt0903747?hash=' + hash + '&fileId=1&mediaType=tv'],
+  )
+  assert(!calls.some((p) => /addMagnet|selectFiles|unrestrict/.test(p)))
 })
 
 test('season-pack cast is confirmed against the chosen episode', async (t) => {
@@ -1164,8 +1235,17 @@ test('season-pack cast is confirmed against the chosen episode', async (t) => {
   await page.locator('.pack-entry button').filter({ hasText: 'Second.S01E02' }).click()
   await click('Cast')
   assert.equal(await page.getByLabel('Stremio video ID').inputValue(), 'series/tt0903747:1:2')
-  await click('Cast file')
+  await page.getByLabel('Stremio video ID').fill('series/tt0903747:1:1')
+  await click('Cast via DMM')
+  await page.getByText(/Choose the episode that matches/).waitFor()
+  assert(!calls.some((p) => p.startsWith('/api/stremio/')))
+  await page.getByLabel('Stremio video ID').fill('series/tt0903747:1:2')
+  await click('Cast via DMM')
   await page.getByText('series/tt0903747:1:2', { exact: true }).waitFor()
+  assert.deepEqual(
+    calls.filter((p) => p.startsWith('/api/stremio/')),
+    ['/api/stremio/cast/tt0903747?hash=' + hash + '&fileId=2&mediaType=tv'],
+  )
   assert.equal(calls.filter((p) => p === '/torrents/addMagnet').length, 1)
 })
 

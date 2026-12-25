@@ -15,7 +15,7 @@ const movie = readFileSync(new URL('./fixtures/slovak.mkv', import.meta.url))
 const hash = '1234'.repeat(10)
 
 test('desktop and browser startup wait for their own loopback listener and reject a busy port', async (t) => {
-  const options = { port: 0, configPath: null, castOrigin: '' }
+  const options = { port: 0, configPath: null }
   const { server, url } = await startServer(options)
   t.after(() => server.close())
   const { address, port } = server.address()
@@ -27,7 +27,7 @@ test('desktop and browser startup wait for their own loopback listener and rejec
     headers: { 'x-reelfiles': '1', 'content-type': 'application/json' },
     body: '{}',
   })
-  assert.equal(new URL((await response.json()).manifest).origin, url)
+  assert.equal((await response.json()).connected, false)
 })
 
 async function listen(t, server) {
@@ -57,7 +57,7 @@ async function setup(t, settings = {}) {
         status: selected ? 'downloaded' : 'waiting_files_selection',
         files: [
           { path: 'text.nfo', id: 1, selected: 0 },
-          { path: 'video.mkv', id: 24, selected: Number(selected) },
+          { path: settings.transferName?.() || 'video.mkv', id: 24, selected: Number(selected) },
         ],
         links: selected ? ['https://example.invalid/selected'] : [],
       }
@@ -274,7 +274,8 @@ async function setup(t, settings = {}) {
       }
     }),
   )
-  const app = await listen(t, createApp({ rdBase: origin, ...settings }))
+  const server = createApp({ rdBase: origin, ...settings })
+  const app = await listen(t, server)
   async function call(action, data = {}, status = 200) {
     const res = await fetch(app + '/api/' + action, {
       method: 'POST',
@@ -294,7 +295,7 @@ async function setup(t, settings = {}) {
     })
     return { rows, state }
   }
-  return { app, origin, call, calls, stream }
+  return { app, origin, call, calls, stream, server }
 }
 
 test('direct indexers search independently and only send a torrent to Real-Debrid on add', async (t) => {
@@ -437,26 +438,123 @@ test('an unreadable inspection store leaves searches and manual inspection usabl
   assert.equal((await call('inspections')).available, false)
 })
 
-test('Stremio returns only the chosen episode, handles range playback and revokes access', async (t) => {
-  const { stream, call } = await setup(t)
+test('DMM Cast uses the selected RD file ID and token header after explicit confirmation', async (t) => {
+  const started = Promise.withResolvers()
+  const finish = Promise.withResolvers()
+  const { call, calls, stream, server } = await setup(t, {
+    dmmRequest: async (url, options) => {
+      started.resolve({ url, options })
+      return finish.promise
+    },
+  })
+  const { rows } = await stream()
+  await call('account', { token: 'rd-token' })
+  const video = 'movie/tt1254207'
+  await call('cast', { id: rows[0].id, video, confirm: true }, 400)
+  const transfer = await call('add', rows[0])
+  const file = async () => (await call('torrent', transfer)).files[1]
+  await call('cast', { id: (await file()).id, video, confirm: true }, 400)
+  await call('select', { ...transfer, ids: [24] })
+  const { id } = await file()
+  await call('cast', { id, video }, 400)
+  await call('cast', { id, video: [video], confirm: true }, 400)
+  await call('cast', { id, video: 'invalid', confirm: true }, 400)
+  const result = call('cast', { id, video, confirm: true, hash: 'b'.repeat(40), fileId: 1 })
+  const { url, options } = await started.promise
+  try {
+    assert.equal(
+      String(url),
+      'https://debridmediamanager.com/api/stremio/cast/tt1254207?hash=' + hash + '&fileId=24&mediaType=movie',
+    )
+    assert.equal(options.headers.Authorization, 'Bearer rd-token')
+    assert.equal(options.redirect, 'error')
+    assert.equal(server.pendingOperation(), 'DMM Cast request')
+    assert.equal(calls.at(-1).path, '/torrents/info/RD1')
+    await call('cast', { id, video, confirm: true }, 400)
+    await call('account', { token: '' }, 400)
+    await call('delete', { ...transfer, confirm: true }, 400)
+  } finally {
+    finish.resolve(
+      Response.json({
+        status: 'success',
+        redirectUrl: 'stremio:///detail/movie/tt1254207/tt1254207',
+        message: 'rd-token',
+      }),
+    )
+  }
+  assert.deepEqual(await result, { video })
+  assert.equal(server.pendingOperation(), '')
+  assert(!calls.some((c) => c.path === '/unrestrict/link'))
+  await call('account', { token: '' })
+  await call('cast', { id, video, confirm: true }, 404)
+})
+
+test('DMM refusals and unconfirmed results do not leak credentials, follow URLs or retry', async (t) => {
+  const failures = [
+    [() => Response.json({ errorMessage: 'rd-token' }, { status: 451 }), /refused/i],
+    [() => Response.json({ errorMessage: 'rd-token' }, { status: 422 }), /episode/i],
+    [() => Response.json({ errorMessage: 'rd-token' }, { status: 401 }), /credentials|access/i],
+    [() => Response.json({ status: 'error', message: 'rd-token' }), /confirm/i],
+    [() => Response.json({ status: 'success', redirectUrl: 'https://example.invalid/rd-token' }), /confirm/i],
+    [
+      () =>
+        Response.json({ status: 'success', redirectUrl: 'stremio:///detail/series/tt0903747/tt0903747:1:3' }),
+      /episode|destination/i,
+    ],
+    [() => new Response('<html>rd-token'), /confirm/i],
+    [
+      () => {
+        throw new Error('rd-token')
+      },
+      /confirm/i,
+    ],
+    [() => Response.json({}, { status: 429 }), /later/i],
+  ]
+  let attempts = 0
+  const { call } = await setup(t, { dmmRequest: async () => failures[attempts++][0]() })
+  await call('account', { token: 'rd-token' })
+  await call('select', { id: 'RD1', ids: [24] })
+  const { files } = await call('torrent', { id: 'RD1' })
+  const request = { id: files[1].id, video: 'movie/tt1254207', confirm: true }
+  for (const [, expected] of failures) {
+    const { error } = await call('cast', request, 502)
+    assert.match(error, expected)
+    assert.doesNotMatch(error, /rd-token|example.invalid/)
+  }
+  assert.equal(attempts, failures.length)
+})
+
+test('casting rejects changes to a selected transfer before contacting DMM', async (t) => {
+  let sent = false
+  let moved = false
+  const { call } = await setup(t, {
+    dmmRequest: () => {
+      sent = true
+    },
+    transferName: () => (moved ? 'other.mkv' : 'movie.mkv'),
+  })
+  await call('account', { token: 'test-token' })
+  await call('select', { id: 'RD1', ids: [24] })
+  const { files } = await call('torrent', { id: 'RD1' })
+  moved = true
+  const { error } = await call('cast', { id: files[1].id, video: 'movie/tt1254207', confirm: true }, 400)
+  assert.match(error, /changed/)
+  assert.equal(sent, false)
+})
+
+test('local add-on endpoints are gone and loopback media still supports seeking', async (t) => {
+  const { app, stream, call } = await setup(t)
   const { rows, state } = await stream()
-  const base = state.manifest.replace('manifest.json', '')
-  const manifest = await fetch(state.manifest)
-  assert.equal(manifest.headers.get('access-control-allow-origin'), '*')
-  assert.deepEqual((await manifest.json()).types, ['movie', 'series'])
-  const streams = async (n) =>
-    (await (await fetch(base + 'stream/series/tt0903747%3A1%3A' + n + '.json')).json()).streams
-  await call('cast', rows[0])
-  assert.deepEqual(await streams(1), [])
-  const [{ url }] = await streams(2)
-  assert.equal(url.startsWith(base), true)
-  const result = await fetch(url, { headers: { Range: 'bytes=2-8' } })
+  assert(!('manifest' in state || 'casts' in state))
+  const removed = await fetch(app + '/cast/' + 'a'.repeat(48) + '/manifest.json')
+  assert.equal(removed.status, 404)
+  assert.equal(removed.headers.get('access-control-allow-origin'), null)
+  await call('rotate', {}, 404)
+  await call('uncast', {}, 404)
+  const { url } = await call('play', rows[0])
+  const result = await fetch(app + url, { headers: { Range: 'bytes=2-8' } })
   assert.equal(result.status, 206)
   assert.deepEqual(Buffer.from(await result.arrayBuffer()), movie.subarray(2, 9))
-  await call('uncast', rows[0])
-  assert.equal((await fetch(url)).status, 404)
-  await call('rotate')
-  assert.equal((await fetch(state.manifest)).status, 404)
 })
 
 test('Prowlarr general queries, Real-Debrid add, explicit file selection and unlock', async (t) => {
@@ -515,15 +613,15 @@ test('folder selection validates the original transfer, hash and returned file h
   assert.equal(calls.at(-1).body, 'files=24')
 })
 
-test('restrict local API, optional persistence and external cast origin', async (t) => {
+test('restrict local API and save only current connection settings', async (t) => {
   const dir = mkdtempSync(join(profileRoot, 'profile-'))
 
   const configPath = join(dir, 'settings.json')
-  const { app, call, stream } = await setup(t, { configPath, castOrigin: 'https://cast.example.org' })
-  const { state } = await stream()
-  assert.ok(state.manifest.startsWith('https://cast.example.org/cast/'))
+  const { app, call, stream } = await setup(t, { configPath })
+  await stream()
   assert.equal(existsSync(configPath), false)
   await call('remember', { enabled: true })
+  assert.equal('castKey' in JSON.parse(readFileSync(configPath, 'utf8')), false)
   if (process.platform !== 'win32') assert.equal(statSync(configPath).mode & 0o777, 0o600)
   const other = await setup(t, { configPath })
   assert.equal((await other.call('state')).sources.length, 1)
@@ -797,7 +895,7 @@ test('library and StremThru checks stay read-only and use separate credentials',
   await call('matches', {}, 400)
 })
 
-test('delete requires confirmation and revokes only the deleted transfer and its casts', async (t) => {
+test('delete requires confirmation and invalidates only files of the deleted transfer', async (t) => {
   const { call, stream, calls, app } = await setup(t)
   const {
     rows: [row],
@@ -807,20 +905,14 @@ test('delete requires confirmation and revokes only the deleted transfer and its
   await call('select', { ...transfer, ids: [24] })
   const { files } = await call('torrent', transfer)
   const { url } = await call('play', files[1])
-  await call('cast', { id: files[1].id, video: 'movie/tt1254207' })
-  await call('cast', row)
   await call('delete', transfer, 400)
   await call('delete', { id: '../RD1', confirm: true }, 400)
   await call('delete', { id: 'missing', confirm: true }, 502)
-  assert.equal((await call('state')).casts.length, 2)
-  const state = await call('delete', { ...transfer, confirm: true })
+  await call('delete', { ...transfer, confirm: true })
   assert.equal(calls.at(-1).method, 'DELETE')
   assert.equal(calls.at(-1).path, '/torrents/delete/RD1')
   assert.equal(calls.at(-1).headers.authorization, 'Bearer rd-token')
-  assert.deepEqual(
-    state.casts.map((c) => c.video),
-    [row.video],
-  )
+  await call('play', row)
   assert.equal((await fetch(app + url)).status, 404)
   await call('play', files[1], 404)
   await call('add', row)

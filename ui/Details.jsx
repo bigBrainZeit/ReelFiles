@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
-import { ExternalLink, Play, Cast, ScanLine, CloudDownload, FolderOpen } from 'lucide-react'
+import { ExternalLink, Play, ScanLine, CloudDownload, FolderOpen } from 'lucide-react'
 import { DownloadButton } from './Downloads.jsx'
 import { TorrentPreview } from './Availability.jsx'
 import { packDescription } from './packs.js'
 import { api, ErrorNote, Spin, Modal, size, lang, quality } from './common.jsx'
-import { FolderActions } from './FolderActions.jsx'
+import { FolderActions, CastButton, castAction } from './FolderActions.jsx'
 
 function runtime(seconds) {
   const n = Math.round(seconds)
@@ -308,16 +308,23 @@ export function Details({
                     </button>
                   </>
                 )}
-                <button onClick={() => act('cast', row)}>
-                  <Cast />
-                  Cast
-                </button>
                 <DownloadButton rows={[row]} />
                 <button disabled={!!inspecting} onClick={() => act('inspect', row)}>
                   <ScanLine />
                   {row.savedInspection ? 'Reinspect tracks' : 'Inspect tracks'}
                 </button>
               </>
+            )}
+            {!folder && (
+              <CastButton
+                onClick={castAction({
+                  row,
+                  files: [{ file: row.file, bytes: row.exactBytes }],
+                  act,
+                  status: preview?.status,
+                  open: preview?.open,
+                })}
+              />
             )}
             {folder && row.match && (
               <button onClick={() => preview.open(row.match.id)}>
@@ -346,7 +353,7 @@ export function Details({
           row={row}
           working={!!working}
           close={() => showOptions(false)}
-          add={(magnet) => act('add', row, undefined, { magnet })}
+          add={(magnet) => act('add', row, { magnet })}
         />
       )}
     </>
