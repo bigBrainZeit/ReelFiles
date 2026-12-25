@@ -61,18 +61,25 @@ function progress(count) {
     : []
 }
 
-export async function serveMedia(req, res, item, download, captions, count) {
-  const range = req.headers.range
-  if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) throw new Problem('Invalid range.', 416)
+function streamController(res) {
   const controller = new AbortController()
   res.on('close', () => controller.abort())
+  return controller
+}
+
+async function openStream(item, controller, range, method) {
   const timer = setTimeout(() => controller.abort(), 30000)
-  let upstream
   try {
-    upstream = await mediaRequest(item.url, item.origin, range, controller.signal, req.method)
+    return await mediaRequest(item.url, item.origin, range, controller.signal, method)
   } finally {
     clearTimeout(timer)
   }
+}
+
+export async function serveMedia(req, res, item, { download, captions, count }) {
+  const range = req.headers.range
+  if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) throw new Problem('Invalid range.', 416)
+  const upstream = await openStream(item, streamController(res), range, req.method)
   if (![200, 206].includes(upstream.status)) {
     await upstream.body?.cancel()
     throw new Problem(
@@ -111,19 +118,12 @@ export async function serveMedia(req, res, item, download, captions, count) {
 }
 
 export async function serveArchive(res, ids, resolveFile, count) {
-  const controller = new AbortController()
-  res.on('close', () => controller.abort())
+  const controller = streamController(res)
   async function* files() {
     for (const [i, id] of ids.entries()) {
       controller.signal.throwIfAborted()
       const item = await resolveFile(id)
-      const timer = setTimeout(() => controller.abort(), 30000)
-      let response
-      try {
-        response = await mediaRequest(item.url, item.origin, null, controller.signal)
-      } finally {
-        clearTimeout(timer)
-      }
+      const response = await openStream(item, controller)
       if (response.status !== 200 || !response.body) {
         await response.body?.cancel()
         throw new Problem('One of the selected files is unavailable.')

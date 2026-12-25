@@ -4,7 +4,14 @@ import { useDownload } from './Downloads.jsx'
 import { isVideo } from '../src/fileInfo.js'
 import { resolveFolderFiles } from './packs.js'
 
-export function castAction({ row, files, listing, status, act, open }) {
+export function castAction({
+  row,
+  files = [{ file: row.file, bytes: row.exactBytes }],
+  listing,
+  status,
+  act,
+  open,
+}) {
   if (!row.hash || files.length !== 1 || !isVideo(files[0].file)) return
   if (row.transferId && row.fileId != null && row.playable) return () => act('cast', row)
   if (!status?.connected || status.checking) return
@@ -87,8 +94,7 @@ export function FolderActions({ row, files, listing, status, act, setup, open })
   function run(action) {
     if (action !== 'add' && ready) {
       if (action === 'download') return download(ready, ready.length > 1)
-      const file = ready[0]
-      return act(action, file.id === row.id ? row : { ...file, video: '' })
+      return act('watch', ready[0])
     }
     if (confirmSelection(files, action))
       act('add', row, { request: { action, files, listing, hash: row.hash } })

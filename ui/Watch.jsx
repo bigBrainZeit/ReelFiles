@@ -4,6 +4,15 @@ import { Modal, CopyButton, lang } from './common.jsx'
 import { DownloadButton } from './Downloads.jsx'
 import { readPositions, savePosition } from './Saved.jsx'
 
+export function ExternalPlayers({ row, act }) {
+  return ['vlc', 'mpv'].map((name) => (
+    <button key={name} onClick={() => act(name, row)}>
+      <ExternalLink />
+      {name === 'vlc' ? 'VLC' : name}
+    </button>
+  ))
+}
+
 export function Watch({ item, close, act, desktop, remember }) {
   const ref = useRef()
   const [failed, setFailed] = useState(false)
@@ -154,13 +163,7 @@ export function Watch({ item, close, act, desktop, remember }) {
         </p>
       )}
       <div className="line wrap">
-        {desktop &&
-          ['vlc', 'mpv'].map((name) => (
-            <button key={name} onClick={() => act(name, item)}>
-              <ExternalLink />
-              {name === 'vlc' ? 'VLC' : name}
-            </button>
-          ))}
+        {desktop && <ExternalPlayers row={item} act={act} />}
         <CopyButton text={location.origin + item.url} />
         <DownloadButton rows={[item]} />
       </div>

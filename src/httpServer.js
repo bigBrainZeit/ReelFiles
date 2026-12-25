@@ -83,7 +83,9 @@ export function createHttpServer({ ready, api, get, download }) {
       }
       const media = /^\/media\/([\w-]+)$/.exec(path)
       if (media)
-        return await serveMedia(req, res, get(media[1]), false, streams.get(media[1] + requestUrl.search))
+        return await serveMedia(req, res, get(media[1]), {
+          captions: streams.get(media[1] + requestUrl.search),
+        })
       const file = path === '/' ? '/index.html' : path
       if (!/^\/(?:index\.html|assets\/[a-zA-Z0-9._-]+)$/.test(file) || !existsSync(join(dist, file)))
         throw new Problem('Not found.', 404)

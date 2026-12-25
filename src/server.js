@@ -282,25 +282,23 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
         return download.create(body.ids, body.zip === true)
       case 'download-status':
         return download.status(body.id, body.cancel === true)
-      case 'player': {
-        if (!launchPlayer || !['vlc', 'mpv'].includes(body.player))
+      case 'player':
+      case 'play': {
+        const external = route === 'player'
+        if (external && (!launchPlayer || !['vlc', 'mpv'].includes(body.player)))
           throw new Problem('Choose VLC or mpv in the desktop app.')
         const item = await resolve(get(body.id))
         keep(item)
-        await launchPlayer(
-          body.player,
-          'http://127.0.0.1:' + server.address().port + '/media/' + item.data.id,
-        )
-        return {}
-      }
-      case 'play': {
-        const item = await resolve(get(body.id))
-        keep(item)
+        const url = '/media/' + item.data.id
+        if (external) {
+          await launchPlayer(body.player, 'http://127.0.0.1:' + server.address().port + url)
+          return {}
+        }
         const { hash, fileIdx, transferId, fileId, file, sourceRef, video } = item.data
         const positionKey = createHash('sha256')
           .update(JSON.stringify([hash, fileIdx, transferId, fileId, file, sourceRef, video]))
           .digest('hex')
-        return { url: '/media/' + item.data.id, positionKey }
+        return { url, positionKey }
       }
       case 'cast':
         return castFile(rd(), get(body.id), body, dmmRequest)

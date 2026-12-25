@@ -60,7 +60,7 @@ export function downloads(get, resolve) {
     }
     try {
       if (job.zip) await serveArchive(res, job.ids, file, count)
-      else await serveMedia(req, res, await file(job.ids[0]), true, null, count)
+      else await serveMedia(req, res, await file(job.ids[0]), { download: true, count })
       finish(job, 'sent')
     } catch (e) {
       finish(

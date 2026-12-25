@@ -261,7 +261,6 @@ function App() {
             },
           }}
           close={() => (chosen ? detail(null) : history.back())}
-          connected={state.connected}
           {...{ act, working, setup }}
         />
       )}

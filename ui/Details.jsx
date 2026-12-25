@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { ExternalLink, Play, ScanLine, CloudDownload, FolderOpen } from 'lucide-react'
+import { ExternalPlayers } from './Watch.jsx'
+import { Play, ScanLine, CloudDownload, FolderOpen } from 'lucide-react'
 import { DownloadButton } from './Downloads.jsx'
 import { TorrentPreview } from './Availability.jsx'
 import { packDescription } from './packs.js'
@@ -65,25 +66,29 @@ function MediaFacts({ row }) {
 }
 
 function FileInfo({ row, star, preview }) {
-  const trackList = (items) =>
-    items.map((t, i) => (
-      <span className="track" key={i}>
-        {[
-          lang(t.lang),
-          t.codec,
-          t.channels && t.channels + ' ch',
-          t.sampleRate && t.sampleRate / 1000 + ' kHz',
-          t.bitrate && Math.round(t.bitrate / 1000) + ' kbps',
-          t.forced && 'Forced',
-          t.default && 'Default',
-          t.sdh && 'SDH',
-          t.commentary && 'Commentary',
-          t.title,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </span>
-    ))
+  const trackList = (items) => (
+    <div className="chips">
+      {items.map((t, i) => (
+        <span className="track" key={i}>
+          {[
+            lang(t.lang),
+            t.codec,
+            t.channels && t.channels + ' ch',
+            t.sampleRate && t.sampleRate / 1000 + ' kHz',
+            t.bitrate && Math.round(t.bitrate / 1000) + ' kbps',
+            t.forced && 'Forced',
+            t.default && 'Default',
+            t.sdh && 'SDH',
+            t.commentary && 'Commentary',
+            t.title,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      ))}
+      {!items.length && (row.evidence === 'inspected' ? 'None found' : 'Unknown')}
+    </div>
+  )
   return (
     <div className="file-info">
       <h3 className="break">{row.file}</h3>
@@ -101,30 +106,15 @@ function FileInfo({ row, star, preview }) {
           .join(' · ')}
       </p>
       <MediaFacts row={row} />
-      <p>
-        Source · {row.source}
-        {row.indexer && row.indexer !== row.source ? ' / ' + row.indexer : ''} ·{' '}
-        {row.evidence === 'inspected'
-          ? 'Tracks measured locally'
-          : row.evidence === 'reported'
-            ? 'Reported tracks'
-            : 'Unknown tracks'}
-      </p>
       {star}
       {(row.addable || row.hash || row.hasFiles || row.cachedRD != null) && (
         <TorrentPreview row={row} {...preview} />
       )}
       <h4>Embedded subtitles</h4>
-      <div className="chips">
-        {trackList(row.subs)}
-        {!row.subs.length && (row.evidence === 'inspected' ? 'None found' : 'Unknown')}
-      </div>
+      {trackList(row.subs)}
       {row.externalSubs?.length > 0 && <p>External subtitles · {row.externalSubs.map(lang).join(', ')}</p>}
       <h4>Audio</h4>
-      <div className="chips">
-        {trackList(row.audio)}
-        {!row.audio.length && (row.evidence === 'inspected' ? 'None found' : 'Unknown')}
-      </div>
+      {trackList(row.audio)}
       <p>
         {row.savedInspection
           ? 'Saved MediaInfo inspection · ' + new Date(row.savedInspection).toLocaleString()
@@ -223,19 +213,9 @@ function DebridOptions({ row, close, add, working }) {
   )
 }
 
-export function Details({
-  row,
-  close,
-  act,
-  setup,
-  connected,
-  working,
-  star,
-  desktop,
-  preview,
-  inspecting,
-  folder,
-}) {
+export function Details({ row, close, act, setup, working, star, desktop, preview, inspecting, folder }) {
+  const { status, open } = preview || {}
+  const connected = status?.connected
   const [options, showOptions] = useState(false)
   const selection = useState({ picked: [] })
   const [{ picked, listing }] = selection
@@ -246,11 +226,7 @@ export function Details({
   }
   return (
     <>
-      <Modal
-        title={folder ? 'Torrent folder' : 'File details'}
-        close={close}
-        locked={preview?.status.testing}
-      >
+      <Modal title={folder ? 'Torrent folder' : 'File details'} close={close} locked={status?.testing}>
         {folder ? (
           <div className="file-info">
             <h3 className="break">{row.pack?.name || row.folderName || 'Folder containing ' + row.file}</h3>
@@ -259,7 +235,7 @@ export function Details({
         ) : (
           <FileInfo row={row} star={star} preview={{ ...preview, selection }} />
         )}
-        {preview?.status.testing ? (
+        {status?.testing ? (
           <p>Keep ReelFiles open while the temporary transfer is checked and removed.</p>
         ) : picked.length ? (
           <fieldset
@@ -267,15 +243,7 @@ export function Details({
             disabled={!!working}
             aria-label="Selected file actions"
           >
-            <FolderActions
-              files={picked}
-              listing={listing}
-              row={row}
-              act={act}
-              setup={setup}
-              status={preview.status}
-              open={preview.open}
-            />
+            <FolderActions files={picked} {...{ listing, row, act, setup, status, open }} />
           </fieldset>
         ) : (
           <fieldset className="line wrap file-actions" disabled={!!working} aria-label="File actions">
@@ -296,18 +264,7 @@ export function Details({
                   <Play />
                   Watch
                 </button>
-                {desktop && (
-                  <>
-                    <button onClick={() => act('vlc', row)}>
-                      <ExternalLink />
-                      VLC
-                    </button>
-                    <button onClick={() => act('mpv', row)}>
-                      <ExternalLink />
-                      mpv
-                    </button>
-                  </>
-                )}
+                {desktop && <ExternalPlayers row={row} act={act} />}
                 <DownloadButton rows={[row]} />
                 <button disabled={!!inspecting} onClick={() => act('inspect', row)}>
                   <ScanLine />
@@ -315,25 +272,15 @@ export function Details({
                 </button>
               </>
             )}
-            {!folder && (
-              <CastButton
-                onClick={castAction({
-                  row,
-                  files: [{ file: row.file, bytes: row.exactBytes }],
-                  act,
-                  status: preview?.status,
-                  open: preview?.open,
-                })}
-              />
-            )}
+            {!folder && <CastButton onClick={castAction({ row, act, status, open })} />}
             {folder && row.match && (
-              <button onClick={() => preview.open(row.match.id)}>
+              <button onClick={() => open(row.match.id)}>
                 <FolderOpen />
                 View transfer
               </button>
             )}
             {act && !row.transferId && !row.match && (
-              <button disabled={connected && !!row.hash && preview.status.checking} onClick={add}>
+              <button disabled={connected && !!row.hash && status.checking} onClick={add}>
                 <CloudDownload />
                 {connected ? 'Add to Real-Debrid' : 'Connect Real-Debrid'}
               </button>
