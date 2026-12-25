@@ -1,6 +1,6 @@
 # ReelFiles
 
-ReelFiles runs on your computer. Compare releases from Stremio stream add-ons and Prowlarr, inspect embedded tracks, manage Real-Debrid transfers and send a chosen file to Stremio.
+Compare media files and manage Real-Debrid transfers from your desktop. Check audio and subtitles, then watch, download or cast to Stremio.
 
 ## Start
 
@@ -30,7 +30,7 @@ If an update fails, check folder permissions and free space. You can also quit a
 
 Home starts with an empty search. Click **ReelFiles** to return there, or use **Browse** to return to your current comparison. Cinemeta supplies title and episode details without an account. When you select a movie or episode, ReelFiles requests files from your enabled sources while it fetches title details.
 
-1. In **Sources → Quick Add**, select **Indexers** and search by name or description. Use **Show all** to expand the selection. Torrentio, Comet, MediaFusion and SK/CZ Torrents are independent connections. Public Domain Movies, Magnetar and TorrentClaw also provide catalogs. Some results overlap across providers. ReelFiles keeps your Real-Debrid key separate. For a [custom Torrentio configuration](https://torrentio.strem.fun/configure) or another Stremio add-on, paste the HTTPS or `stremio://` manifest link under **Custom connection → Direct add-on**. The **AIOStreams** tab accepts your aggregator profile separately. Its upstream filters apply only to that connection.
+1. In **Sources → Quick Add**, select **Indexers** and search by name or description. Use **Show all** to expand the selection. You can connect Torrentio, Comet and MediaFusion independently. Public Domain Movies, Magnetar and TorrentClaw also provide catalogs. Some results overlap across providers. ReelFiles keeps your Real-Debrid key separate. For a [custom Torrentio configuration](https://torrentio.strem.fun/configure) or another Stremio add-on, paste the HTTPS or `stremio://` manifest link under **Custom connection → Direct add-on**. The **AIOStreams** tab accepts your aggregator profile separately. Its upstream filters apply only to that connection.
 2. Optionally select **Prowlarr** and provide its base URL and API key. Movies and series include Prowlarr results from a text search, which can include loosely related titles. Select **All files** for a general query across enabled Prowlarr indexers. Usenet entries are browse-only.
 3. For Real-Debrid paste the [personal API token](https://real-debrid.com/apitoken) in **Sources**. Keep the token and manifest URLs private. Use trusted providers and media you have permission to access.
 4. Choose **Browse**. Search by title, IMDb ID or IMDb title URL and press Enter. Choose the title and, for series, a season and episode. Results appear as each provider responds. Duplicate releases stay separate. Use the title bar on a file to see its complete filename, metadata and available actions.
@@ -38,7 +38,7 @@ Home starts with an empty search. Click **ReelFiles** to return there, or use **
 ## Browse catalogs
 
 1. Open **Catalogs → Add catalog**, then search for a provider and click **Add**. Choose **Browse** on its card or return to **Catalogs**. You can explore lists before connecting an indexer.
-2. Select a provider and a list. Try **Streaming Catalogs** for a platform, **Film Festivals** for an award, **Star Wars Universe** for a timeline, or **CZ Dabing & Streaming** for Czech recommendations. Where offered, **Filter list** shows the provider’s genres, years, languages or other choices. **Load more** keeps the selected filter.
+2. Select a provider and a list. Try **Streaming Catalogs** for a platform, **Film Festivals** for an award or **Star Wars Universe** for a timeline. Where offered, **Filter list** shows the provider’s genres, years, languages or other choices. **Load more** keeps the selected filter.
 3. Pick a movie to compare files. For a series, choose the season and episode first. File searches go to enabled indexers that support the title type. A catalog listing does not establish regional availability, audio or embedded subtitles.
 
 ReelFiles accepts IMDb-linked movies and series, including supported mixed lists. For a TMDB ID it first asks the catalog for an IMDb match if the catalog supports metadata. Connected TMDB and TheTVDB providers can resolve their own IDs when a card has no IMDb link. Only the selected card needs a lookup. If there is no IMDb match, try searching by name. Lists that require a text search, private history or another unsupported parameter stay hidden. To refresh lists and filters stored by an older version, reconnect the add-on with its manifest link.
@@ -87,9 +87,11 @@ Returning to a comparison keeps the sort order, filters and checked files. Refre
 
 **Sources → Test connection** checks an individual manifest or Prowlarr server. The timestamp is the last connection test in this session. A successful response does not guarantee every title is available. You can retry one failed source in the results, or retry a failed catalog page without losing the titles already loaded.
 
-## Find embedded Slovak subtitles
+## Find embedded subtitles
 
-Select **Slovak** and leave **Include unknowns** checked. Use **Inspect unknowns** to check visible playable candidates sequentially or the scan button to inspect one. Turn off **Include unknowns** for matches only. **Exclude forced-only** filters on the forced flag when known. Select **Inspected files only** for results read directly from the media. A checkmark indicates inspection and an asterisk marks forced-only languages.
+Under **Filters → Embedded subtitles**, choose a language. Leave **Include unknowns** checked to keep files with missing track information visible. Use **Inspect unknowns** to check visible playable files one at a time, or use the scan button on a single file.
+
+Turn off **Include unknowns** to see only matches. **Exclude forced-only** hides files where the selected language has only forced subtitles. **Inspected files only** limits results to files ReelFiles has checked directly. A checkmark indicates inspection and an asterisk marks forced-only languages.
 
 ReelFiles uses MediaInfo to read up to 16 MiB per file through HTTP byte ranges. Inspection requires a direct playable link or a ready Real-Debrid file. Opening a provider URL can trigger a transfer or generate a link on that service. Unsupported range requests and unlabelled tracks can leave the language unknown. File tags can be wrong. The app does not analyze speech or subtitle text. External subtitles, audio and filename language hints do not qualify as embedded subtitles.
 
@@ -180,4 +182,4 @@ Review the draft and test both downloads before publishing it as the latest stab
 
 [Stremio streams](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/api/responses/stream.md) and [Prowlarr search](https://prowlarr.com/docs/api/) are handled in `src/sources.js`. [Real-Debrid](https://api.real-debrid.com/) handles torrent state, file IDs and link generation. A different protocol can be added by validating the connection, implementing its search request and mapping results into the existing file shape. Keep private URLs on the server.
 
-The test fixture is a two-second black Matroska video with a generated Slovak subtitle. Tests use loopback services and do not require personal credentials.
+Tests use local services and a short Matroska video with an embedded subtitle track. No personal credentials are required.
