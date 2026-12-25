@@ -473,8 +473,6 @@ export function createApp({
         return download.create(body.ids, body.zip === true)
       case 'download-status':
         return download.status(body.id, body.cancel === true)
-      case 'archive':
-        return download.create(body.ids, true)
       case 'player': {
         if (!launchPlayer || !['vlc', 'mpv'].includes(body.player))
           throw new Problem('Choose VLC or mpv in the desktop app.')
@@ -588,10 +586,7 @@ export function createApp({
         return json(
           await api(
             path.slice(5),
-            await input(
-              req,
-              ['/api/archive', '/api/select', '/api/download'].includes(path) ? 1024 * 1024 : undefined,
-            ),
+            await input(req, ['/api/select', '/api/download'].includes(path) ? 1024 * 1024 : undefined),
           ),
         )
       if (!['GET', 'HEAD'].includes(req.method)) throw new Problem('Invalid method.', 405)
@@ -607,15 +602,9 @@ export function createApp({
         })
         return
       }
-      const media = /^\/media\/([\w-]+)(\/download)?$/.exec(path)
+      const media = /^\/media\/([\w-]+)$/.exec(path)
       if (media)
-        return await serveMedia(
-          req,
-          res,
-          get(media[1]),
-          !!media[2],
-          !media[2] ? streams.get(media[1] + requestUrl.search) : null,
-        )
+        return await serveMedia(req, res, get(media[1]), false, streams.get(media[1] + requestUrl.search))
       const file = path === '/' ? '/index.html' : path
       if (!/^\/(?:index\.html|assets\/[a-zA-Z0-9._-]+)$/.test(file) || !existsSync(join(dist, file)))
         throw new Problem('Not found.', 404)
