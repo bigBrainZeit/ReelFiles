@@ -637,6 +637,27 @@ test('restrict local API and save only current connection settings', async (t) =
     assert.equal(publicIP(ip), false)
 })
 
+test('saved Prowlarr credentials work after restart and incomplete add-on settings stay locked', async (t) => {
+  const { configPath } = profile()
+  const { origin, call, calls } = await setup(t, { configPath })
+  await call('source', { address: origin + '/private/manifest.json' })
+  const { sources } = await call('source', { kind: 'prowlarr', address: origin, key: 'prowlarr-key' })
+  await call('remember', { enabled: true })
+  const restarted = await setup(t, { configPath })
+  const [result] = await restarted.call('search', { id: sources[1].id, query: 'test audio' })
+  assert.equal(result.file, 'Track.flac')
+  assert.equal(calls.at(-1).headers['x-api-key'], 'prowlarr-key')
+
+  const saved = JSON.parse(readFileSync(configPath, 'utf8'))
+  delete saved.sources[0].streamTypes
+  const incomplete = JSON.stringify(saved)
+  writeFileSync(configPath, incomplete)
+  const invalid = await setup(t, { configPath })
+  assert((await invalid.call('state')).settingsLocked)
+  await invalid.call('remember', { enabled: true }, 400)
+  assert.equal(readFileSync(configPath, 'utf8'), incomplete)
+})
+
 test('catalog-only add-ons browse supported lists and never handle file searches', async (t) => {
   const { call, addon, calls } = await setup(t)
   const source = await addon('catalogs')

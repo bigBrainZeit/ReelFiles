@@ -65,7 +65,7 @@ export async function connectSource({ kind, address, key, label, preset }) {
   if (manifest.behaviorHints?.configurationRequired)
     throw new Problem('Configure this add-on first, then paste its install link.')
   const resource = manifest.resources?.find((r) => (r.name || r) === 'stream')
-  const types = resource?.types ?? manifest.types ?? ['movie', 'series']
+  const types = resource?.types ?? manifest.types ?? titleTypes
   const streamTypes = resource ? titleTypes.filter((type) => types.includes(type)) : []
   const catalogs = (manifest.catalogs || []).map((c) => catalogList(c, manifest.name)).filter(Boolean)
   if (!streamTypes.length && !catalogs.length)
@@ -125,7 +125,7 @@ export async function catalogTitle(source, type, titleId, metadata) {
   throw new Problem('This catalog did not supply an IMDb link for this title.')
 }
 
-export async function catalog(source, index, skip = 0, genre = '', metadata = {}) {
+export async function catalog(source, index, skip = 0, genre = '', metadata) {
   const list = source?.catalogs?.[index]
   if (!source?.enabled || !Number.isInteger(index) || !list) throw new Problem('Choose an enabled catalog.')
   if (!Number.isSafeInteger(skip) || skip < 0 || (skip && !list.paging))
@@ -229,7 +229,6 @@ export function entry(raw, source, video) {
     ...addonFileInfo(raw, source, files),
     hash: infoHash(magnet),
     sourceRef: createHash('sha256').update(source.address).digest('hex'),
-    sourceId: source.id,
     rdCached: cacheHint(raw),
     hasFiles: !!files.length,
     contents: contents(files),
@@ -264,10 +263,7 @@ export async function search(source, video, query) {
     })
   } else {
     if (!videoKey.test(video)) throw new Problem('Select a movie or episode first.')
-    if (
-      source.kind === 'catalog' ||
-      (source.streamTypes && !source.streamTypes.includes(video.split('/')[0]))
-    )
+    if (source.kind === 'catalog' || !source.streamTypes.includes(video.split('/')[0]))
       throw new Problem('This source does not supply files for that title type.')
     items = (await jsonRequest(resourceURL(source, 'stream/' + video))).streams
   }

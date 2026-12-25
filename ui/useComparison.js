@@ -63,8 +63,7 @@ export function useComparison({ nav, state, saved, detail, fail }) {
     const providers = state.sources.filter(
       (s) =>
         s.enabled &&
-        (s.kind === 'prowlarr' ||
-          (t.id && s.kind === 'addon' && (!s.streamTypes || s.streamTypes.includes(t.type)))),
+        (s.kind === 'prowlarr' || (t.id && s.kind === 'addon' && s.streamTypes.includes(t.type))),
     )
     const started = latest.current
     Promise.all(providers.map((s) => loadSource(next, s))).then(() => {

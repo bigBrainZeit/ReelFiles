@@ -18,27 +18,13 @@ import { Problem, reason } from './http.js'
 import { castFile } from './dmmCast.js'
 
 export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storage, metadataRequest } = {}) {
-  let preferences, config, sources
+  let preferences
   const metadata = createTitleService(configPath, metadataRequest)
   const ready = settings(configPath, storage).then((data) => {
     preferences = data
-    config = data.config
-    metadata.configure(config.metadata)
-    sources = config.sources
+    metadata.configure(data.config.metadata)
   })
-  let changing = false
-  async function change(patch, remember = preferences.remember) {
-    if (changing) throw new Problem('A settings change is in progress. Try again.')
-    changing = true
-    try {
-      const next = { ...config, ...patch }
-      if (remember || preferences.remember) await preferences.save(next, remember)
-      config = next
-      sources = next.sources
-    } finally {
-      changing = false
-    }
-  }
+  const sourceById = (id) => preferences.config.sources.find((source) => source.id === id)
   const inspections = inspectionCache(configPath)
   const entries = new Map()
   const health = new Map()
@@ -53,7 +39,7 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
       }
     }
   }
-  const rd = () => new Debrid(config.token, rdBase)
+  const rd = () => new Debrid(preferences.config.token, rdBase)
   const transfers = createTransfers({ rd, get, keep, torrentInput })
   function keep(item) {
     if (!item.expires) inspections.restore(item)
@@ -79,6 +65,7 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
     return item
   }
   function state() {
+    const { sources, token, checker } = preferences.config
     return {
       quickAdd: presets.map(({ address, ...preset }) => ({
         ...preset,
@@ -99,9 +86,9 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
           genreRequired,
         })),
       })),
-      connected: !!config.token,
+      connected: !!token,
       metadata: metadata.state(),
-      checker: !!config.checker,
+      checker: !!checker,
       desktop: !!launchPlayer,
       remember: preferences.remember,
       settingsWarning: preferences.warning,
@@ -112,10 +99,7 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
 
   async function torrentInput(item) {
     if (recentGrab?.item === item) return recentGrab.file
-    const file = await getTorrent(
-      item,
-      sources.find((s) => s.id === item.sourceId),
-    )
+    const file = await getTorrent(item, sourceById(item.sourceId))
     if (item.data.hash && Buffer.isBuffer(file)) await readTorrent(file, item.data.hash)
     return file
   }
@@ -144,7 +128,8 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
     }
   }
   async function handle(route, body) {
-    const source = sources.find((s) => s.id === body.id)
+    const { change, config } = preferences
+    const source = sourceById(body.id)
     const query = String(body.query || '')
       .trim()
       .slice(0, 300)
@@ -160,6 +145,7 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
       }
       case 'source': {
         const added = await connectSource(body)
+        const { sources } = preferences.config
         if (sources.some((s) => s.address === added.address))
           throw new Problem('That source is already connected.')
         await change({ sources: [...sources, added] })
@@ -184,8 +170,8 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
         await change({
           sources:
             route === 'remove'
-              ? sources.filter((s) => s !== source)
-              : sources.map((s) => (s === source ? { ...s, enabled: !s.enabled } : s)),
+              ? config.sources.filter((s) => s !== source)
+              : config.sources.map((s) => (s === source ? { ...s, enabled: !s.enabled } : s)),
         })
         if (route === 'remove') {
           health.delete(source.id)
@@ -221,7 +207,7 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
       case 'search': {
         if (!source?.enabled || !query) throw new Problem('Choose an active source and query.')
         const results = await search(source, video, query)
-        if (!sources.includes(source)) return []
+        if (!preferences.config.sources.includes(source)) return []
         for (const [id, item] of entries) if (item.expires < Date.now()) entries.delete(id)
         return results.map(keep)
       }
@@ -239,10 +225,7 @@ export function createApp({ configPath, dmmRequest, rdBase, launchPlayer, storag
         if (!item.files?.length && body.public === true) {
           item.files = (await publicPreview(item.data.hash)).files
         } else if (!item.files?.length && item.grab && !item.grabbed) {
-          const file = await getTorrent(
-            { ...item, magnet: null },
-            sources.find((s) => s.id === item.sourceId),
-          )
+          const file = await getTorrent({ ...item, magnet: null }, sourceById(item.sourceId))
           if (Buffer.isBuffer(file)) {
             const parsed = await readTorrent(file, item.data.hash)
             item.data.hash = parsed.hash
