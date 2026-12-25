@@ -82,6 +82,13 @@ test(
         )
         await page.waitForFunction((w) => window.innerWidth === w, width)
         assert((await field.boundingBox()).width >= 120, 'Search field squeezed at ' + width)
+        if (width === 1361) {
+          const scrollbar = await page.addStyleTag({
+            content: 'html { overflow-y: scroll } ::-webkit-scrollbar { width: 17px }',
+          })
+          assert((await field.boundingBox()).width >= 120, 'Search field squeezed by the scrollbar')
+          await scrollbar.evaluate((style) => style.remove())
+        }
         assert(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
           'Overflow at ' + width,

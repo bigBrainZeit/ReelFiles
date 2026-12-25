@@ -13,6 +13,7 @@
   border-radius: 50%;
 }
 .top {
+  container-type: inline-size;
   border-bottom: 1px solid #222b35;
   background: #0e131a;
   position: relative;

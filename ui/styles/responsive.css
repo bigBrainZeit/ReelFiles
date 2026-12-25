@@ -1,4 +1,4 @@
-@media (max-width: 1360px) {
+@container (max-width: 1360px) {
   .rd span,
   .rd svg:last-child {
     display: none;
