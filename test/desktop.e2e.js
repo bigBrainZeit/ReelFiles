@@ -108,10 +108,8 @@ test(
   },
 )
 
-test(
-  'portable launcher starts and acknowledges the packaged version',
-  { skip: process.platform !== 'win32' },
-  async (t) => {
+for (const mode of ['portable launcher', 'extracted Windows app']) {
+  test(`${mode} confirms the packaged version`, { skip: process.platform !== 'win32' }, async (t) => {
     const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'reelfiles-portable-')))
     t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }))
     const stage = mkdtempSync(join(home, '.reelfiles-update-'))
@@ -119,7 +117,12 @@ test(
     const marker = join(stage, 'ready')
     copyFileSync(resolve('release/ReelFiles-Portable-x64.exe'), target)
     writeFileSync(join(stage, 'Previous.exe'), 'backup')
-    const launcher = spawn(target, [], {
+    let executable = target
+    if (mode === 'extracted Windows app') {
+      execFileSync('7z', ['x', target, '-o' + home])
+      executable = join(home, '$PLUGINSDIR', 'ReelFiles', 'ReelFiles.exe')
+    }
+    const launcher = spawn(executable, [], {
       stdio: ['ignore', 'inherit', 'inherit'],
       env: {
         ...process.env,
@@ -134,6 +137,7 @@ test(
         RF_STAGE: stage,
         RF_VERSION: pkg.version,
         RF_TARGET: target,
+        ...(executable !== target && { REELFILES_PORTABLE: target }),
       },
     })
     try {
@@ -141,12 +145,12 @@ test(
       if (!existsSync(marker)) {
         const status =
           launcher.exitCode === null ? 'timed out after 90s' : 'exited with code ' + launcher.exitCode
-        assert.fail(`Portable launcher ${status} before confirming version ${pkg.version}`)
+        assert.fail(`${mode} ${status} before confirming version ${pkg.version}`)
       }
       assert.equal(readFileSync(marker, 'utf8'), pkg.version)
     } finally {
       if (launcher.exitCode === null && launcher.pid)
         execFileSync('taskkill', ['/PID', String(launcher.pid), '/T', '/F'])
     }
-  },
-)
+  })
+}
