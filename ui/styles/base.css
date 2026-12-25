@@ -1,0 +1,237 @@
+:root {
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  font-size: 14px;
+  color: #f2f5fb;
+  background: #0c1016;
+  --muted: #9ca8b9;
+  --line: #262e39;
+  --panel: #131922;
+  --surface: #191f29;
+  --accent: #59e2bc;
+  --dark: #0b211e;
+  --gap: clamp(22px, 4.6vw, 78px);
+  font-synthesis: none;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+button,
+input,
+select,
+a {
+  font: inherit;
+  color: inherit;
+}
+button,
+select,
+summary,
+input[type='checkbox'] {
+  cursor: pointer;
+}
+button,
+.button,
+.sort,
+.quick,
+.search,
+input:not([type='checkbox']),
+.select span,
+code {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid #303946;
+  border-radius: 9px;
+  padding: 8px 13px;
+  text-decoration: none;
+  font-weight: 550;
+  transition:
+    background 0.16s,
+    border-color 0.16s,
+    color 0.16s;
+}
+button:hover,
+.button:hover,
+.sort:hover {
+  background: #242d38;
+  border-color: #485767;
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--dark);
+  font-weight: 680;
+}
+.primary:hover {
+  background: #83f5d3;
+  border-color: transparent;
+}
+input:not([type='checkbox']),
+.select span,
+code {
+  width: 100%;
+  background: #0e131b;
+  font-weight: 450;
+  min-width: 0;
+}
+input::placeholder {
+  color: #8794a7;
+}
+input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+input:focus-visible,
+select:focus-visible,
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+select {
+  appearance: none;
+  min-width: 0;
+  border: none;
+  background: transparent;
+}
+option {
+  background: #171f28;
+}
+svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke-width: 1.85;
+}
+a,
+.good,
+.text {
+  color: var(--accent);
+}
+h1 {
+  font-size: 32px;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+h2,
+h3,
+.line,
+.between,
+.check,
+.good,
+.wrap,
+.hint,
+.wait,
+.error,
+.source-counts,
+.meta,
+.overline,
+.chips,
+.langs,
+.actions,
+.toolbar,
+.entry,
+.type,
+.feature,
+.nav,
+nav,
+dialog header,
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+h2 {
+  font-size: 21px;
+  letter-spacing: -0.035em;
+  font-weight: 660;
+}
+h3 {
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+h4,
+.select,
+label {
+  font-size: 13px;
+  font-weight: 580;
+}
+h4 {
+  margin-bottom: 13px;
+}
+p,
+.hint,
+.muted,
+small,
+.foot {
+  color: var(--muted);
+  font-weight: 430;
+}
+p {
+  line-height: 1.62;
+}
+small {
+  font-size: 12px;
+}
+.wrap,
+.chips,
+.source-counts,
+.meta {
+  flex-wrap: wrap;
+}
+.between,
+dialog header {
+  justify-content: space-between;
+}
+.text,
+.icon,
+.brand,
+nav button,
+th button,
+.filename,
+.pick {
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+.text {
+  font-size: 13px;
+}
+.text:hover,
+th button:hover,
+.brand:hover,
+.filename:hover {
+  background: none;
+  color: var(--accent);
+}
+.icon {
+  color: var(--muted);
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+.icon:hover {
+  color: white;
+  background: #2c3744;
+}

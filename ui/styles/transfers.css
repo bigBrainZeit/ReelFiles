@@ -1,0 +1,167 @@
+.checker p,
+.torrent-preview > * + * {
+  margin-top: 13px;
+}
+.checker input {
+  flex: 1 1 220px;
+}
+.pick-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pick-file .filename,
+.pack-entry button,
+.pack-entry button div {
+  min-width: 0;
+}
+.pack-entry button {
+  flex: 1;
+  background: transparent;
+  padding: 0;
+  border: none;
+  text-align: left;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.batch span svg {
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.rd-badge {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  white-space: normal;
+}
+.torrent-preview {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 15px;
+  border-radius: 12px;
+}
+.torrent-preview small {
+  display: block;
+  color: var(--muted);
+}
+.pack-files {
+  max-height: 235px;
+  overflow: auto;
+}
+.folder-selection {
+  font-size: 12px;
+  color: var(--muted);
+}
+.folder-item {
+  cursor: pointer;
+}
+.folder-item:hover,
+.folder-item:has(input:checked) {
+  color: var(--accent);
+}
+.folder-item > .break {
+  flex: 1;
+  min-width: 0;
+}
+.folder-item input {
+  flex-shrink: 0;
+}
+.pack-files .between {
+  border-top: 1px solid var(--line);
+  padding-block: 9px;
+  font-size: 13px;
+}
+.pack-files small {
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .pick-file {
+    gap: 7px;
+  }
+  .pick-file .quality {
+    display: none;
+  }
+}
+.media-facts {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 12px 15px;
+  border-radius: 12px;
+}
+.media-facts > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 30%) 1fr;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 3px 0;
+}
+.media-facts dt {
+  color: var(--muted);
+}
+.media-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pack-files .break small {
+  white-space: normal;
+}
+.torrent-preview .error {
+  overflow-wrap: anywhere;
+}
+.track {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.travel {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: -8px;
+}
+.travel .icon {
+  width: 32px;
+  height: 34px;
+}
+.travel .icon:disabled {
+  opacity: 0.35;
+}
+.pack-entry .extra-transfer {
+  flex: 0 0 auto;
+  max-width: 110px;
+}
+.inside .search {
+  margin: 0 0 16px;
+  width: 100%;
+}
+.inside .search .results {
+  width: 100%;
+  max-height: 220px;
+  z-index: 3;
+}
+.inside progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.inside label select,
+.page .line select {
+  display: block;
+  min-height: 38px;
+  padding: 8px;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-width: 100%;
+}
+.inside .line label {
+  max-width: 100%;
+}
+@media (max-width: 540px) {
+  .rd span {
+    display: none;
+  }
+}
+.inside section:has(progress) {
+  margin: 12px 0;
+}

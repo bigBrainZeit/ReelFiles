@@ -1,0 +1,74 @@
+.empty,
+.page,
+.card,
+dialog,
+.entry,
+.toast {
+  border-radius: 14px;
+}
+.empty {
+  text-align: center;
+  border: 1px dashed #303a47;
+  padding: 55px 20px;
+}
+.empty > svg {
+  width: 34px;
+  height: 34px;
+  color: #8896aa;
+}
+.empty h3,
+.empty p {
+  margin: 15px auto;
+  justify-content: center;
+}
+.page {
+  max-width: 850px;
+  margin: 35px auto;
+  padding-inline: 24px;
+}
+.page > *,
+.inside > *,
+.file-info > *,
+.card > * {
+  margin-bottom: 20px;
+}
+.page h2 {
+  margin-top: 32px;
+}
+.card,
+.entry,
+.toast {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 22px;
+}
+.card > :last-child,
+.file-info > :last-child,
+.inside > :last-child {
+  margin-bottom: 0;
+}
+.entry,
+.line {
+  gap: 14px;
+}
+.entry {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  margin-bottom: 10px;
+  padding: 16px;
+  font-weight: 500;
+}
+.entry > div {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.entry.wrap > div {
+  flex-basis: 12rem;
+}
+.line.wrap > input {
+  flex: 1 1 220px;
+}
+.line > *:not(input):not(label):not(code) {
+  flex-shrink: 0;
+}

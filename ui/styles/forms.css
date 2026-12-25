@@ -1,0 +1,49 @@
+pre {
+  padding: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #0c1118;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+details[open] summary {
+  margin-bottom: 10px;
+}
+
+@media (max-width: 600px) {
+  nav button svg {
+    display: none;
+  }
+  nav button {
+    font-size: 12px;
+    padding: 8px 4px;
+  }
+}
+
+.save-tools {
+  margin-top: 14px;
+  font-size: 13px;
+}
+.save-tools button {
+  min-height: 34px;
+  padding: 7px 11px;
+}
+.favorited {
+  color: var(--accent);
+  border-color: #388d77;
+}
+.favorited svg {
+  fill: currentColor;
+}
+.saved-entry .text {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.danger {
+  color: #ffaba9;
+  margin-left: auto;
+}
+.checker summary {
+  font-weight: 580;
+}

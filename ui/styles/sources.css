@@ -1,0 +1,169 @@
+.preset-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.preset-tools .quick {
+  width: min(100%, 300px);
+}
+.presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.show-presets {
+  width: 100%;
+}
+.preset {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  min-height: 82px;
+  padding: 13px;
+  background: var(--panel);
+  border-color: var(--line);
+}
+.preset b {
+  font-weight: 625;
+}
+.preset small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.4;
+}
+.preset .preset-type {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 9px;
+  font-size: 11px;
+  color: #b6c4d6;
+}
+.preset-type svg {
+  width: 13px;
+  height: 13px;
+}
+.preset .good {
+  font-size: 12px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.preset .good svg {
+  width: 15px;
+}
+.preset:hover:enabled {
+  border-color: #388d77;
+  background: #152727;
+}
+.preset:disabled {
+  opacity: 0.78;
+}
+.catalogs {
+  padding-block: 32px 60px;
+}
+.catalog-selectors {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 24px 0;
+}
+.catalog-selectors .sort {
+  max-width: 100%;
+  margin: 0;
+}
+.catalog-selectors .sort select {
+  max-width: 100%;
+  text-transform: none;
+}
+.titles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 26px 18px;
+  margin-bottom: 32px;
+}
+.title-card {
+  display: block;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  text-align: left;
+  padding: 0;
+  align-self: start;
+}
+.title-card:hover {
+  background: none;
+  color: var(--accent);
+}
+.catalog-poster {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2/3;
+  background: var(--panel);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.catalog-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+.catalog-poster svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 32px;
+  height: 32px;
+}
+.title-card:hover .catalog-poster {
+  outline: 2px solid var(--accent);
+}
+.title-card strong {
+  font-weight: 625;
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+.page.empty h2 {
+  justify-content: center;
+}
+@media (max-width: 720px) {
+  .preset-tools .quick {
+    width: 100%;
+  }
+  .presets {
+    grid-template-columns: 1fr;
+  }
+  .titles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .catalog-selectors .sort {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .catalog-selectors .sort select {
+    flex: 1;
+  }
+  .catalogs h1 {
+    font-size: 24px;
+  }
+}
+.formgrid {
+  display: flex;
+  gap: 12px;
+}
+.formgrid label {
+  flex: 1;
+  min-width: 0;
+}
+label input:not([type='checkbox']) {
+  margin-top: 7px;
+}
+.saving p {
+  font-size: 13px;
+  margin: 9px 0 24px;
+}

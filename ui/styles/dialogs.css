@@ -1,0 +1,105 @@
+dialog {
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid #374050;
+  width: min(94vw, 620px);
+  padding: 0;
+  box-shadow: 0 30px 90px #0008;
+  max-height: 88dvh;
+}
+dialog.wide {
+  width: min(94vw, 1050px);
+}
+dialog::backdrop {
+  background: #04080ed1;
+  backdrop-filter: blur(4px);
+}
+.inside {
+  padding: 23px;
+}
+.inside:has(> .file-info) {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.file-info {
+  overflow: auto;
+  min-height: 7rem;
+  padding: 4px;
+  margin: -4px -4px 14px;
+}
+.file-actions {
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 14px 0 0;
+}
+.file-actions p {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.file-actions svg {
+  vertical-align: middle;
+}
+.inside h3,
+.break,
+.inside p,
+code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  display: block;
+}
+.inside h4 {
+  margin-bottom: 10px;
+}
+.inside form p {
+  margin: 15px 0;
+}
+video {
+  width: 100%;
+  max-height: 60vh;
+  background: black;
+}
+.notice {
+  color: #f1ce99;
+  border-left: 3px solid #dcbf91;
+  padding-left: 13px;
+}
+.error,
+.hint,
+.wait {
+  padding: 13px 0;
+  font-size: 13px;
+}
+.error {
+  color: #ffb5a4;
+}
+.wait {
+  justify-content: center;
+}
+.notifications {
+  position: fixed;
+  bottom: 22px;
+  inset-inline: min(24px, var(--gap));
+  z-index: 6;
+  pointer-events: none;
+}
+.notifications [role='status'] {
+  margin-left: auto;
+}
+.toast {
+  pointer-events: auto;
+  padding: 14px;
+  box-shadow: 0 8px 30px #0005;
+}
+.spin {
+  animation: spin 1s linear infinite;
+  color: var(--accent);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
